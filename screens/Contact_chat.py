@@ -123,7 +123,10 @@ class Contact_chat(VerticalScroll):
             self.unread_count = 0
             self.client.pop_contact_messages(self.pubkey_prefix)
             self.debug(name)
-            await self.mount_message(Label(f"[b]{name}:[/b] {text}"), ts=msg.get("sender_timestamp"))
+            await self.mount_message(
+                Label(f"[b]{name}:[/b] {text}"), 
+                ts=msg.get("sender_timestamp")
+            )
 
     @on(Input.Submitted, "#input")
     async def send_message(self, event: Input.Submitted) -> None:

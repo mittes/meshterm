@@ -1,5 +1,6 @@
 
 import time
+import re
 from datetime import datetime
 
 from textual import on
@@ -88,7 +89,7 @@ class Channel_chat(VerticalScroll):
 
         for msg in self.client.pop_channel_messages(self.channel_idx):
             await self.mount_message(
-                Label(msg.get("text", "")),
+                Label(re.sub(r"^([^:]+:)", r"[b]\1[/b]",msg.get("text", ""))),
                 ts=msg.get("sender_timestamp"),
             )
 
@@ -114,7 +115,10 @@ class Channel_chat(VerticalScroll):
         else:
             self.unread_count = 0
             self.client.pop_channel_messages(self.channel_idx)
-            await self.mount_message(Label(f"{text}"), ts=msg.get("sender_timestamp"))
+            await self.mount_message(
+                Label(re.sub(r"^([^:]+:)", r"[b]\1[/b]",text)),
+                ts=msg.get("sender_timestamp")
+            )
 
     @on(Input.Submitted, "#input")
     async def send_message(self, event: Input.Submitted) -> None:
@@ -146,7 +150,7 @@ class Channel_chat(VerticalScroll):
 
         for msg in self.client.pop_channel_messages(self.channel_idx):
             await self.mount_message(
-                Label(msg.get("text", "")),
+                Label(re.sub(r"^([^:]+:)", r"[b]\1[/b]",msg.get("text", ""))),
                 ts=msg.get("sender_timestamp"),
             )
 
