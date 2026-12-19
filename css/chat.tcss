@@ -9,6 +9,14 @@
     text-align: right;
 }
 
+#messages .chat_ts {
+    width: 100%;
+    text-align: center;
+    color: $text-disabled;
+    margin-top: 1;
+    margin-bottom: 0;
+}
+
 .chatinput {
     width: 100%;
 }

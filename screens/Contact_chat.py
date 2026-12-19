@@ -1,14 +1,19 @@
 
+import time
+from datetime import datetime
+
 from textual import on
 from textual.app import ComposeResult
 from textual.widgets import RichLog, Label, Input, TabbedContent
 from textual.containers import VerticalScroll
 from meshcore import EventType
 
-from utils import sanitize_id
-
 
 class Contact_chat(VerticalScroll):
+
+    # Messages arriving within this many seconds of the previous one
+    # are grouped under the same timestamp header.
+    TS_GAP = 120
 
     def __init__(self, client, public_key, contact_name):
         super().__init__()
@@ -17,19 +22,36 @@ class Contact_chat(VerticalScroll):
         self.public_key = public_key
         self.pubkey_prefix = public_key[:12].lower()
         self.contact_name = contact_name
-        self.contact_clean_name = sanitize_id(contact_name)
         self.unread_count = 0
         self.timer = None
+        self._last_ts = None  # timestamp of the last mounted message
 
     def debug(self, message):
         log = self.app.query_one("#debug_log", RichLog)
         log.write(str(message))
 
-    async def mount_message(self, label: Label):
-        """Mount a message label, removing the placeholder on first use."""
+    def _fmt_ts(self, ts):
+        """Format a unix timestamp: time only for today, date+time otherwise."""
+        dt = datetime.fromtimestamp(ts)
+        if dt.date() == datetime.now().date():
+            return dt.strftime("%H:%M")
+        return dt.strftime("%Y-%m-%d %H:%M")
+
+    async def mount_message(self, label: Label, ts=None):
+        """Mount a message label, removing the placeholder on first use.
+
+        If ts is given and the message is more than TS_GAP seconds after
+        the previously mounted one, a timestamp header is mounted first.
+        """
         messages = self.query_one("#messages", VerticalScroll)
         if self.query("#placeholder"):
             await self.query_one("#placeholder").remove()
+
+        if ts is not None:
+            if self._last_ts is None or ts - self._last_ts >= self.TS_GAP:
+                messages.mount(Label(self._fmt_ts(ts), classes="chat_ts"))
+            self._last_ts = ts
+
         messages.mount(label)
         messages.scroll_end(animate=False)
 
@@ -64,7 +86,10 @@ class Contact_chat(VerticalScroll):
         )
 
         for msg in self.client.pop_contact_messages(self.pubkey_prefix):
-            await self.mount_message(Label(f"{self.contact_name}: {msg.get('text', '')}"))
+            await self.mount_message(
+                Label(f"{self.contact_name}: {msg.get('text', '')}"),
+                ts=msg.get("sender_timestamp"),
+            )
 
         self.debug(f"Subscription: {self.subscription}")
 
@@ -90,15 +115,15 @@ class Contact_chat(VerticalScroll):
             # Tab is hidden: leave the message in storage, it will be
             # mounted when the tab is shown again (see on_show).
             self.unread_count += 1
-            tabbed_content.get_tab(f"{self.contact_clean_name}").label = (
+            tabbed_content.get_tab(self.parent.id).label = (
                                 f"{self.contact_name}[red]({self.unread_count})[/red]"
-                                f"[@click=app.close_tab('{self.contact_clean_name}')]×[/]"
+                                f"[@click=app.close_tab('{self.parent.id}')]×[/]"
                                 )
         else:
             self.unread_count = 0
             self.client.pop_contact_messages(self.pubkey_prefix)
             self.debug(name)
-            await self.mount_message(Label(f"{name}: {text}"))
+            await self.mount_message(Label(f"[b]{name}:[/b] {text}"), ts=msg.get("sender_timestamp"))
 
     @on(Input.Submitted, "#input")
     async def send_message(self, event: Input.Submitted) -> None:
@@ -110,7 +135,8 @@ class Contact_chat(VerticalScroll):
         input.value = ""  
 
         await self.mount_message(
-            Label(f"{event.value} {send_status}",classes="chat_own")
+            Label(f"{event.value} {send_status}",classes="chat_own"),
+            ts=time.time(),  # own messages have no sender_timestamp
         )
 
     def compose(self) -> ComposeResult:
@@ -122,13 +148,16 @@ class Contact_chat(VerticalScroll):
     async def on_show(self):
         """Tab became visible: mount any messages that arrived while hidden."""
         self.unread_count = 0
-        self.app.query_one(TabbedContent).get_tab(f"{self.contact_clean_name}").label = (
+        self.app.query_one(TabbedContent).get_tab(self.parent.id).label = (
                             f"{self.contact_name}"
-                            f"[@click=app.close_tab('{self.contact_clean_name}')]×[/]"
+                            f"[@click=app.close_tab('{self.parent.id}')]×[/]"
                             )
 
         for msg in self.client.pop_contact_messages(self.pubkey_prefix):
-            await self.mount_message(Label(f"{self.contact_name}: {msg.get('text', '')}"))
+            await self.mount_message(
+                Label(f"[b]{self.contact_name}:[/b] {msg.get('text', '')}"),
+                ts=msg.get("sender_timestamp"),
+            )
 
     def on_unmount(self):
         """Tab was closed: stop the subscription and timer."""
