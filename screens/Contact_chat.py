@@ -19,10 +19,19 @@ class Contact_chat(VerticalScroll):
         self.contact_name = contact_name
         self.contact_clean_name = sanitize_id(contact_name)
         self.unread_count = 0
+        self.timer = None
 
     def debug(self, message):
         log = self.app.query_one("#debug_log", RichLog)
         log.write(str(message))
+
+    async def mount_message(self, label: Label):
+        """Mount a message label, removing the placeholder on first use."""
+        messages = self.query_one("#messages", VerticalScroll)
+        if self.query("#placeholder"):
+            await self.query_one("#placeholder").remove()
+        messages.mount(label)
+        messages.scroll_end(animate=False)
 
     async def on_mount(self):
         self.debug("Contact chat started")
@@ -54,13 +63,14 @@ class Contact_chat(VerticalScroll):
             attribute_filters={"pubkey_prefix": self.pubkey_prefix}
         )
 
-        messages = self.query_one("#messages",VerticalScroll)
         for msg in self.client.pop_contact_messages(self.pubkey_prefix):
-            messages.mount(Label(f"{self.contact_name}: {msg.get('text', '')}"))
+            await self.mount_message(Label(f"{self.contact_name}: {msg.get('text', '')}"))
 
         self.debug(f"Subscription: {self.subscription}")
 
-        self.timer.stop()
+        if self.timer is not None:
+            self.timer.stop()
+            self.timer = None
 
     async def contact_handler(self, event):
         msg = event.payload
@@ -77,6 +87,8 @@ class Contact_chat(VerticalScroll):
         tabbed_content = self.app.query_one(TabbedContent)
 
         if tabbed_content.active != self.parent.id:
+            # Tab is hidden: leave the message in storage, it will be
+            # mounted when the tab is shown again (see on_show).
             self.unread_count += 1
             tabbed_content.get_tab(f"{self.contact_clean_name}").label = (
                                 f"{self.contact_name}[red]({self.unread_count})[/red]"
@@ -85,14 +97,8 @@ class Contact_chat(VerticalScroll):
         else:
             self.unread_count = 0
             self.client.pop_contact_messages(self.pubkey_prefix)
-
-        self.debug(name)
-
-        messages = self.query_one("#messages",VerticalScroll)
-        messages.mount(
-            Label(f"{name}: {text}")
-        )
-        messages.scroll_end(animate=False)
+            self.debug(name)
+            await self.mount_message(Label(f"{name}: {text}"))
 
     @on(Input.Submitted, "#input")
     async def send_message(self, event: Input.Submitted) -> None:
@@ -103,21 +109,33 @@ class Contact_chat(VerticalScroll):
         input = self.query_one("#input",Input)
         input.value = ""  
 
-        messages = self.query_one("#messages",VerticalScroll)
-        messages.mount(
+        await self.mount_message(
             Label(f"{event.value} {send_status}",classes="chat_own")
-        )  
+        )
 
     def compose(self) -> ComposeResult:
 
         with VerticalScroll(id="messages"):
-            yield Label("Waiting for channel messages...")
+            yield Label("Waiting for contact messages...", id="placeholder")
         yield Input(placeholder="Message", id="input",classes="chatinput", compact=True)
 
-    def on_show(self):
+    async def on_show(self):
+        """Tab became visible: mount any messages that arrived while hidden."""
         self.unread_count = 0
-        self.client.pop_contact_messages(self.pubkey_prefix)
         self.app.query_one(TabbedContent).get_tab(f"{self.contact_clean_name}").label = (
                             f"{self.contact_name}"
                             f"[@click=app.close_tab('{self.contact_clean_name}')]×[/]"
                             )
+
+        for msg in self.client.pop_contact_messages(self.pubkey_prefix):
+            await self.mount_message(Label(f"{self.contact_name}: {msg.get('text', '')}"))
+
+    def on_unmount(self):
+        """Tab was closed: stop the subscription and timer."""
+        if self.client.mc is not None and self.subscription is not None:
+            self.client.mc.unsubscribe(self.subscription)
+            self.subscription = None
+
+        if self.timer is not None:
+            self.timer.stop()
+            self.timer = None

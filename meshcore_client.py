@@ -240,7 +240,7 @@ class MeshCoreClient:
         self.mc = None
         self.connected = False
         if not shutdown:
-            self.notify("disconnected", "Manuall disconnect")
+            self.notify("disconnected", "Manual disconnect")
 
     async def load_contacts(self):
         if self.mc is not None:
