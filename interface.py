@@ -1,0 +1,172 @@
+#screens
+from textual import on
+from textual.css.query import NoMatches
+
+from meshcore_client import MeshCoreClient
+from utils import sanitize_id
+
+from screens.Settings import Settings
+from screens.Channel_chat import Channel_chat
+from screens.Contact_chat import Contact_chat
+from screens.repeater import Repeater
+
+from interface_modules.sidebar import MeshSidebar
+
+from textual.app import App, ComposeResult
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.widgets import RichLog,Input, Button, Static, Collapsible, Label, TabbedContent, TabPane, Pretty
+
+
+
+
+class MeshHeader(Horizontal):
+
+    def compose(self) -> ComposeResult:
+        yield Static(" ✆ MeshTerm", classes="title")
+        yield Static(
+            "[red]⬤[/red] Radio not connected",
+            id="status",
+            classes="status"
+        )
+        yield Button("Settings", id="Button_settings", classes="button", compact=True)
+
+
+class MeshMain(Vertical):
+
+    def __init__(self, client):
+        super().__init__()
+        self.client = client
+
+    def compose(self) -> ComposeResult:
+        with TabbedContent():
+            with TabPane("Debug", id="debug"):
+                yield RichLog(id="debug_log")
+
+class MeshTerm(App):
+
+    # The CSS lives in css/ and is split by codebase area:
+    # base reset first, then shell, sidebar, settings, chat, repeater.
+    CSS_PATH = [
+        "css/base.tcss",
+        "css/interface.tcss",
+        "css/sidebar.tcss",
+        "css/settings.tcss",
+        "css/chat.tcss",
+        "css/repeater.tcss",
+    ]
+
+    def debug(self, message):
+        log = self.query_one("#debug_log", RichLog)
+        log.write(str(message))
+
+    def __init__(self, client: MeshCoreClient):
+        super().__init__()
+        self.client = client
+
+    def compose(self) -> ComposeResult:
+        yield MeshHeader()
+        with Horizontal():
+            yield MeshSidebar(self.client)
+            yield MeshMain(self.client)
+
+    def update_connection_status(self, state, message):
+
+        try:
+            status = self.query_one("#status", Static)
+        except NoMatches:
+            return
+
+        name = self.client.node_info.get("name")
+        bat = self.client.node_bat.get("level")
+
+        if bat is not None:
+            bat = bat / 1000
+            battery = f"{bat}V"
+        else:
+            battery = "Unknown"
+
+        if state == "connected":
+            status.update(f"[green]⬤[/green] Radio OK {name} {battery}")
+
+        elif state == "connecting":
+            status.update(f"[yellow]⬤[/yellow] Radio connecting")
+
+        elif state == "checking":
+            status.update(f"[cyan]⬤[/cyan] Radio checking")
+
+        else:
+            status.update(f"[red]⬤[/red] Radio not connected")
+
+        enabled = state in ("connected", "checking")
+        for btn_id in ("#save_settings", "#Save_private", "#generate_private", "#export_private"):
+            try:
+                self.query_one(btn_id, Button).disabled = not enabled
+            except NoMatches:
+                pass
+
+    async def on_mount(self):
+        self.client.on_status = self.update_connection_status
+        await self.client.start()
+
+    async def on_unmount(self):
+        await self.client.disconnect(shutdown = True)
+
+    async def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "Button_settings":
+            tabs = self.query_one(TabbedContent)
+            if not tabs.query("#settings"):
+                new_pane = TabPane(
+                    f"Settings[@click=app.close_tab('settings')]×[/]",
+                    Settings(self.client),
+                    id="settings"
+                )
+                await tabs.add_pane(new_pane)
+                tabs.active = "settings"
+
+        if "channel_click" in event.button.classes:
+            tabs = self.query_one(TabbedContent)
+            idx = int(event.button.name)
+            name = await self.client.get_channel_name_by_idx(idx)
+            clean_name = sanitize_id(name)
+
+            if not tabs.query(f"#{clean_name}"):
+                new_pane = TabPane(
+                    f"{name}(2)[@click=app.close_tab('{clean_name}')]×[/]",
+                    Channel_chat(self.client,idx,name),
+                    id=f"{clean_name}"
+                )
+                await tabs.add_pane(new_pane)
+                tabs.active = f"{clean_name}"
+        if "contact_click" in event.button.classes:
+            tabs = self.query_one(TabbedContent)
+            public_key = event.button.name
+            name = await self.client.get_contact_name_by_pub(public_key)
+            clean_name = sanitize_id(name)
+            if not tabs.query(f"#{clean_name}"):
+                new_pane = TabPane(
+                    f"{name}[@click=app.close_tab('{clean_name}')]×[/]",
+                    Contact_chat(self.client,public_key,name),
+                    id=f"{clean_name}"
+                )
+                await tabs.add_pane(new_pane)
+                tabs.active = f"{clean_name}"
+        if "repeater_click" in event.button.classes:
+            tabs = self.query_one(TabbedContent)
+            public_key = event.button.name.removeprefix("repeater_")
+            name = await self.client.get_contact_name_by_pub(public_key)
+
+            tab_id = f"repeater_{public_key}"
+
+            if not tabs.query(f"#{tab_id}"):
+                new_pane = TabPane(
+                    f"{name}[@click=app.close_tab('{tab_id}')]×[/]",
+                    Repeater(self.client,public_key),
+                    id=tab_id
+                )
+                await tabs.add_pane(new_pane)
+                tabs.active = tab_id
+
+    async def action_close_tab(self, pane_id: str) -> None:
+        """Triggered when the user clicks the '×' in a tab label."""
+        tabs = self.query_one(TabbedContent)
+        self.set_timer(0.05, lambda: tabs.remove_pane(pane_id))

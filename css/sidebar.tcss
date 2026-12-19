@@ -1,0 +1,22 @@
+/* Left sidebar with channels, contacts and repeaters. */
+
+MeshSidebar {
+    width: 25;
+    height: 100%;
+    background: $boost;
+}
+
+#contact-list {
+    margin-left: 0;
+    margin-right: 0;
+}
+
+/* The list buttons are left-aligned and at least 25 chars wide (sidebar width).
+   Previously min-width came from a global Button rule — now per component. */
+#channel-list Button,
+#contact-list Button,
+#repeater-list Button {
+    min-width: 25;
+    content-align: left middle;
+    text-align: left;
+}

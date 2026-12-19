@@ -1,0 +1,14 @@
+/* Chat screens (Channel_chat/Contact_chat): message lists and input. */
+
+#messages {
+    align: left bottom; /* Makes the first messages appear at the bottom */
+}
+
+#messages .chat_own {
+    width: 100%;
+    text-align: right;
+}
+
+.chatinput {
+    width: 100%;
+}

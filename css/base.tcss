@@ -1,0 +1,40 @@
+/* Shared resets: zero out margins/padding and borders so widgets
+   sit tightly. Loaded first — later files can
+   override per component. */
+
+Input {
+    height: 1;
+    border: none;
+}
+
+VerticalScroll {
+    margin: 0;
+    padding: 0;
+}
+
+Rule {
+    height: 1;
+    margin: 0;
+}
+
+Collapsible {
+    width: 100%;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    margin-top: 1;
+    /* Textual's default border-top (hkey $background) looked like
+       padding-top above each title — remove it. */
+    border-top: none; 
+}
+
+CollapsibleTitle {
+    margin: 0;
+    padding: 0;
+}
+
+Collapsible > Contents {
+    margin: 0;
+    margin-left: 1;
+    padding: 0;
+}

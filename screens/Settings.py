@@ -1,0 +1,252 @@
+
+import hashlib
+import secrets
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
+from textual import on
+from textual.app import ComposeResult
+from textual.widgets import Label,Input,Button,Rule,Pretty,Select,Static
+from textual.containers import VerticalScroll,Horizontal,Vertical
+
+Presets = [
+    ("Option A", "a"),
+    ("Option B", "b"),
+    ("Option C", "c"),
+]
+
+def _generate_expanded_key() -> str:
+    """Generates a private key in MeshCore's expanded format (128 hex chars).
+    The format is orlp/ed25519: SHA-512(seed) with clamping of the scalar
+    half (h[0] &= 248, h[31] &= 127, h[31] |= 64). The firmware's
+    validatePrivateKey rejects keys whose public key starts with 0x00 or
+    0xFF, so a new seed is drawn in such cases.
+    """
+    for _ in range(10):
+        seed = secrets.token_bytes(32)
+        pub = Ed25519PrivateKey.from_private_bytes(seed).public_key().public_bytes(
+            Encoding.Raw, PublicFormat.Raw
+        )
+        if pub[0] in (0x00, 0xFF):
+            continue
+        h = bytearray(hashlib.sha512(seed).digest())
+        h[0] &= 248
+        h[31] &= 127
+        h[31] |= 64
+        return bytes(h).hex()
+    raise RuntimeError("could not generate a valid private key")
+
+class Settings(VerticalScroll):
+
+    def __init__(self, client):
+        super().__init__()
+        self.client = client
+        self._confirm_btn = None
+
+    def compose(self) -> ComposeResult:
+
+        yield Label("[b]Connection[/b]")
+        yield Rule()
+        yield Label("Port")
+        yield Input(self.client.port,id="port", compact=True)
+        if(self.client.connected):
+            yield Button("Disconnect", id="disconnect", classes="button", compact=True)
+        else:
+            yield Button("Connect", id="disconnect", classes="button", compact=True)
+        yield Label("")
+
+        yield Label("[b]Identity[/b]")
+        yield Rule()
+        
+        yield Label("Public Key")
+        yield Horizontal(
+            Input(self.client.node_info.get("public_key"), id="par_pubkey", classes="fullWidth", compact=True, disabled=True),
+            Button("Copy", id="copy_pubkey", compact=True),
+        )
+        yield Label("Set Private Key")
+        yield Input(placeholder="128-character hex private key", id="par_private", classes="fullWidth", compact=True)
+        yield Label("")
+        yield Button("Set private and reboot", id="Save_private", classes="button", compact=True, disabled=not self.client.connected)
+        yield Label("")
+        yield Button("generate random private and reboot", id="generate_private", classes="button", compact=True, disabled=not self.client.connected)
+        yield Label("")
+        yield Button("export private key to clipboard", id="export_private", classes="button", compact=True, disabled=not self.client.connected)
+        yield Static("", id="private_status")
+        yield Label("")
+
+        yield Label("[b]Radio Parameters[/b]")
+        yield Rule()
+        
+        yield Label("Radio Name")
+        yield Input(self.client.node_info.get("name"), id="par_name", compact=True)
+        yield Label("")
+        yield Label("Presets")
+        yield Select(Presets, prompt="Choose an option", compact=True)
+        yield Horizontal(
+            Vertical(
+                Label("Frequency (MHz)"),
+                Input(str(self.client.node_info.get("radio_freq")), id="par_freq", compact=True),
+                Label(""),
+                Label("Spreading Factor"),
+                Input(str(self.client.node_info.get("radio_sf")), id="par_sf", compact=True),
+                Label(""),
+                Label("TX Power (dBm)"),
+                Input(str(self.client.node_info.get("tx_power")), id="par_tx", compact=True),
+                Label(""),
+                classes="parameter_column",
+            ),
+            Vertical(
+                Label("Bandwidth (kHz)"),
+                Input(str(self.client.node_info.get("radio_bw")), id="par_bw", compact=True),
+                Label(""),
+                Label("Coding Rate"),
+                Input(str(self.client.node_info.get("radio_cr")), id="par_cr", compact=True),
+                Label(""),
+                Label("Max TX Power"),
+                Input(str(self.client.node_info.get("max_tx_power")), id="par_maxTX", compact=True, disabled=True),
+                Label(""),
+                classes="parameter_column",
+            ),
+            id="radio_parameters",
+        )
+        yield Button("Save", id="save_settings", classes="button", compact=True, disabled=not self.client.connected)
+        yield Static("", id="save_status")
+
+    @on(Button.Pressed, "#disconnect")
+    async def disconnect(self, event: Button.Pressed) -> None:
+        if(self.client.connected):
+            await self.client.disconnect()
+            if not (self.client.running):
+                event.button.label = "Connect"
+        else:
+            await self.client.start()
+            if(self.client.running):
+                event.button.label = "disconnect"
+
+    @on(Input.Submitted, "#port")
+    def save_port(self, event: Input.Submitted) -> None:
+        self.client.port = event.value
+
+    @on(Button.Pressed, "#save_settings")
+    async def save_settings(self, event: Button.Pressed) -> None:
+        status = self.query_one("#save_status", Static)
+
+        if not self.client.connected or self.client.mc is None:
+            status.update("[red]Not connected[/red]")
+            return
+
+        name = self.query_one("#par_name", Input).value.strip()
+        name_len = len(name.encode("utf-8"))
+        if not name or name_len > 31:
+            status.update(f"[red]Radio name must be 1-31 bytes (got {name_len})[/red]")
+            return
+
+        try:
+            freq = float(self.query_one("#par_freq", Input).value)
+            bw = float(self.query_one("#par_bw", Input).value)
+            sf = int(self.query_one("#par_sf", Input).value)
+            cr = int(self.query_one("#par_cr", Input).value)
+            tx = int(self.query_one("#par_tx", Input).value)
+        except ValueError:
+            status.update("[red]Radio parameters must be numbers[/red]")
+            return
+
+        if not 300 <= freq <= 1000:
+            status.update("[red]Frequency must be 300-1000 MHz[/red]")
+            return
+        if not 5 <= bw <= 1000:
+            status.update("[red]Bandwidth must be 5-1000 kHz[/red]")
+            return
+        if not 5 <= sf <= 12:
+            status.update("[red]Spreading factor must be 5-12[/red]")
+            return
+        if not 5 <= cr <= 8:
+            status.update("[red]Coding rate must be 5-8[/red]")
+            return
+
+        max_tx = self.client.node_info.get("max_tx_power")
+        if tx < 0 or (max_tx is not None and tx > max_tx):
+            limit = f"0-{max_tx}" if max_tx is not None else ">= 0"
+            status.update(f"[red]TX power must be {limit} dBm[/red]")
+            return
+
+        ok = await self.client.save_radio_settings(name, freq, bw, sf, cr, tx)
+        status.update("[green]Saved[/green]" if ok else "[red]Save failed[/red]")
+
+    def _reset_confirm(self) -> None:
+        if self._confirm_btn is not None:
+            button, label = self._confirm_btn
+            button.label = label
+            self._confirm_btn = None
+
+    @on(Button.Pressed, "#Save_private")
+    async def save_private(self, event: Button.Pressed) -> None:
+        await self._handle_private(event, generate=False)
+
+    @on(Button.Pressed, "#generate_private")
+    async def generate_private(self, event: Button.Pressed) -> None:
+        await self._handle_private(event, generate=True)
+
+    async def _handle_private(self, event: Button.Pressed, generate: bool) -> None:
+        status = self.query_one("#private_status", Static)
+
+        if not self.client.connected or self.client.mc is None:
+            status.update("[red]Not connected[/red]")
+            return
+
+        if generate:
+            key = _generate_expanded_key()
+        else:
+            key = self.query_one("#par_private", Input).value.strip()
+            try:
+                if len(bytes.fromhex(key)) != 64:
+                    raise ValueError
+            except ValueError:
+                status.update("[red]Private key must be 128 hex characters[/red]")
+                return
+
+        # First click asks for confirmation, second click performs it
+        if self._confirm_btn is None or self._confirm_btn[0] is not event.button:
+            self._reset_confirm()
+            self._confirm_btn = (event.button, event.button.label)
+            event.button.label = "Sure?"
+            status.update("[yellow]Click again to set key and reboot[/yellow]")
+            self.set_timer(3.0, self._reset_confirm)
+            return
+
+        self._reset_confirm()
+
+        ok = await self.client.set_private_key(key)
+        self.query_one("#par_private", Input).value = ""
+        if ok:
+            status.update(f"[green]Key set - rebooting. Backup: {key}[/green]")
+        else:
+            status.update("[red]Failed to set key[/red]")
+
+    @on(Button.Pressed, "#copy_pubkey")
+    async def copy_public_key(self, event: Button.Pressed) -> None:
+        status = self.query_one("#private_status", Static)
+
+        pubkey = self.client.node_info.get("public_key")
+        if not pubkey:
+            status.update("[red]No public key available[/red]")
+            return
+
+        self.app.copy_to_clipboard(pubkey)
+        status.update("[green]Public key copied to clipboard[/green]")
+
+    @on(Button.Pressed, "#export_private")
+    async def export_private(self, event: Button.Pressed) -> None:
+        status = self.query_one("#private_status", Static)
+
+        if not self.client.connected or self.client.mc is None:
+            status.update("[red]Not connected[/red]")
+            return
+
+        key = await self.client.export_private_key()
+        if key:
+            self.app.copy_to_clipboard(key)
+            status.update("[green]Private key copied to clipboard[/green]")
+        else:
+            status.update("[red]Export not available on device[/red]")

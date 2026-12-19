@@ -1,0 +1,604 @@
+import asyncio
+import time
+
+from rich.markup import escape
+from textual import on
+from textual.app import ComposeResult
+from textual.binding import Binding
+from textual.containers import CenterMiddle, Container, Horizontal, Vertical, VerticalScroll
+from textual.css.query import NoMatches
+from textual.widgets import Label, Input, Checkbox, Button, Rule, Static, Collapsible, RichLog,DataTable
+
+
+# Dashboard sections in display order. Each section has stable ids:
+#   #rep_<key>          content (Static)
+#   #rep_sec_<key>      Collapsible
+#   #rep_refresh_<key}  ⟳ button
+#   #rep_hint_<key>     "last updated" label
+# Section editing will later be built on these ids and on the
+# _render_<key> methods.
+# The console (#rep_sec_console) is interactive and is NOT part of SECTIONS —
+# no ⟳/Refresh all, but a Clear button in the bar.
+SECTIONS = ["status", "telemetry", "radio", "lpp", "acl", "regions", "neighbors", "owner"]
+
+# Two-column layout: main sections to the left, neighbors and owner info to the right.
+# The column split only affects layout — SECTIONS (load order) is unchanged.
+LEFT_SECTIONS = ["status", "telemetry", "radio", "lpp", "acl", "regions"]
+RIGHT_SECTIONS = ["neighbors", "owner"]
+
+SECTION_TITLES = {
+    "status": "Telemetry",
+    "telemetry": "LPP Sensors",
+    "radio": "Radio settings",  
+    "lpp": "LPP statistics (24 h)", # TODO remove along with related code, not relevant for repeaters with standard firmware
+    "acl": "ACL",
+    "regions": "Regions",
+    "neighbors": "Neighbors",
+    "owner": "Owner info",
+}
+
+# Raw permission byte from LOGIN_SUCCESS: the two lowest bits = role
+# (PERM_ACL_GUEST/READ_ONLY/READWRITE/ADMIN in firmware)
+PERM_ROLES = {0: "Guest", 1: "Read-only", 2: "Read/Write", 3: "Admin"}
+
+
+def _fmt_timeago(secs):
+    """Formats uptime in seconds as e.g. '3d 4h 5m'."""
+    if secs is None:
+        return "?"
+    secs = int(secs)
+    d, rem = divmod(secs, 86400)
+    h, rem = divmod(rem, 3600)
+    m, s = divmod(rem, 60)
+    parts = []
+    if d:
+        parts.append(f"{d}d")
+    if h or d:
+        parts.append(f"{h}h")
+    parts.append(f"{m}m")
+    if not d and not h:
+        parts.append(f"{s}s")
+    return " ".join(parts)
+
+
+def _fmt_value(value):
+    """Formats an LPP value (scalar, list or dict) as a string."""
+    if isinstance(value, dict):
+        return ", ".join(f"{k}={_fmt_value(v)}" for k, v in value.items())
+    if isinstance(value, (list, tuple)):
+        return ", ".join(_fmt_value(v) for v in value)
+    return str(value)
+
+
+class ConsoleInput(Input):
+    """Command input with ↑/↓ history (in-memory, per console).
+
+    Input doesn't bind up/down itself, so bindings are safe to add here.
+    """
+
+    BINDINGS = [
+        Binding("up", "hist_prev", show=False),
+        Binding("down", "hist_next", show=False),
+    ]
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self._history = []
+        self._hist_pos = 0
+
+    def push_history(self, command):
+        self._history.append(command)
+        self._history = self._history[-50:]  # cap
+        self._hist_pos = len(self._history)
+
+    def action_hist_prev(self):
+        if not self._history:
+            return
+        self._hist_pos = max(0, self._hist_pos - 1)
+        self.value = self._history[self._hist_pos]
+
+    def action_hist_next(self):
+        if not self._history:
+            return
+        self._hist_pos = min(len(self._history), self._hist_pos + 1)
+        self.value = (
+            self._history[self._hist_pos]
+            if self._hist_pos < len(self._history)
+            else ""
+        )
+
+
+class Repeater(Container):
+    """Repeater tab: shows the login form until the login is
+    confirmed, then the dashboard. The login and dashboard views swap
+    children via remove_children() + mount()."""
+
+    def __init__(self, client, public_key):
+        super().__init__()
+        self.client = client
+        self.public_key = public_key
+        self.contact = None
+        self.repeater_name = "Unknown"
+        self.permissions = None  # raw permission byte from LOGIN_SUCCESS
+        self.dashboard = None
+
+    def compose(self) -> ComposeResult:
+        if self.client.mc is not None:
+            contact = self.client.mc.get_contact_by_key_prefix(self.public_key)
+            if contact:
+                self.contact = contact
+                self.repeater_name = contact.get("adv_name") or "Unknown"
+
+        yield RepeaterLogin(self)
+
+    @property
+    def role_name(self):
+        if self.permissions is None:
+            return "unknown role"
+        return PERM_ROLES.get(self.permissions & 0x03, "unknown role")
+
+    async def show_dashboard(self):
+        self.remove_children()
+        self.dashboard = RepeaterDashboard(self)
+        await self.mount(self.dashboard)
+
+    async def show_login(self):
+        self.permissions = None
+        self.dashboard = None
+        self.remove_children()
+        await self.mount(RepeaterLogin(self))
+
+
+class RepeaterLogin(Container):
+    """Login form for a repeater: password or guest/ACL."""
+
+    def __init__(self, repeater):
+        super().__init__()
+        self.repeater = repeater
+        self._busy = False
+
+    def compose(self) -> ComposeResult:
+        connected = self.repeater.client.connected
+        has_saved = bool(self.repeater.client.remembered_passwords.get(self.repeater.public_key))
+
+        # CenterMiddle does NOT center multiple direct children
+        # horizontally (its align: center middle only works for a single
+        # child). The form is therefore wrapped in a single Vertical that
+        # CenterMiddle centers as one block — both horizontally and
+        # vertically.
+        with CenterMiddle(id="Auth_Repeater"):
+            with Vertical(id="login_form"):
+                yield Label(self.repeater.repeater_name)
+                yield Rule()
+                yield Input(placeholder="Repeater password...", id="password", compact=True, password=True)
+                yield Checkbox("Remember password", compact=True, id="remember")
+                yield Button("Login with password", compact=True, id="login_password", disabled=not connected)
+                yield Button("Login as Guest/ACLs", compact=True, id="login_guest", disabled=not connected)
+                if has_saved:
+                    yield Button("Login with saved password", compact=True, id="login_saved", disabled=not connected)
+                yield Static("", id="login_status", markup=True)
+
+    @on(Button.Pressed)
+    async def on_button_pressed(self, event: Button.Pressed) -> None:
+        if self._busy:
+            return
+
+        bid = event.button.id
+        if bid == "login_password":
+            await self._login(self.query_one("#password", Input).value)
+        elif bid == "login_guest":
+            await self._login("")
+        elif bid == "login_saved":
+            await self._login(self.repeater.client.remembered_passwords.get(self.repeater.public_key, ""))
+
+    def _status(self, message):
+        try:
+            self.query_one("#login_status", Static).update(message)
+        except NoMatches:
+            pass
+
+    def _set_buttons(self, disabled):
+        for button in self.query(Button):
+            button.disabled = disabled
+
+    async def _login(self, password):
+        repeater = self.repeater
+        client = repeater.client
+
+        # Guard even if the button was forced active while offline
+        if not client.connected or client.mc is None:
+            self._status("[red]Radio not connected[/red]")
+            return
+
+        self._busy = True
+        self._set_buttons(True)
+        self._status("[dim]Logging in...[/dim]")
+
+        ok, payload = await client.login_repeater(repeater.public_key, password)
+
+        if not ok:
+            self._busy = False
+            self._set_buttons(not client.connected)
+            self._status("[red]Login failed — wrong password, or key not in ACL (guest)[/red]")
+            return
+
+        # Remember password: in-memory only, never to disk. Empty
+        # passwords (guest) are not stored; remember=False clears existing ones.
+        key = repeater.public_key
+        remember = self.query_one("#remember", Checkbox).value
+        if password and remember:
+            client.remembered_passwords[key] = password
+        elif not remember:
+            client.remembered_passwords.pop(key, None)
+
+        repeater.permissions = (payload or {}).get("permissions")
+        await repeater.show_dashboard()
+
+
+class RepeaterDashboard(VerticalScroll):
+    """Dashboard with the repeater's sections plus a console for remote CLI.
+    Each section has stable ids and a ⟳-refresh button; editing will be
+    built on top of this later. A single generic button-handler dispatches
+    on button id."""
+
+    def __init__(self, repeater):
+        super().__init__()
+        self.repeater = repeater
+        self._loading = False
+        self._load_task = None
+        self._console_busy = False
+
+    def compose(self) -> ComposeResult:
+        with Horizontal(id="rep_header"):
+            yield Static(
+                f"[bold]{self.repeater.repeater_name}[/bold]  [dim]({self.repeater.role_name})[/dim]",
+                id="rep_title",
+                markup=True,
+            )
+            yield Static("", id="rep_spacer")
+            yield Button("Refresh all", compact=True, id="rep_refresh_all")
+            yield Button("Logout", compact=True, id="rep_logout")
+
+        with Horizontal(id="rep_columns"):
+            with Vertical(id="rep_col_left"):
+                for key in LEFT_SECTIONS:
+                    yield from self._compose_section(key)
+            with Vertical(id="rep_col_right"):
+                for key in RIGHT_SECTIONS:
+                    yield from self._compose_section(key)
+                yield from self._compose_console()
+
+    def on_mount(self):
+        # No radio traffic: just shows that the console is ready and
+        # which role the current login has.
+        self._console_line(
+            "*",
+            f"Logged in ({self.repeater.role_name}) — type a command and press Enter",
+        )
+
+    def _compose_section(self, key):
+        """Builds a section (Collapsible with ⟳-button, hint and content).
+        Used with `yield from` in compose for both columns."""
+        with Collapsible(
+            title=SECTION_TITLES[key],
+            id=f"rep_sec_{key}",
+            classes="section",
+            collapsed=False,
+        ):
+            with Horizontal(classes="rep_sec_bar"):
+                yield Button("⟳", compact=True, id=f"rep_refresh_{key}", classes="rep_refresh")
+                yield Static("", id=f"rep_hint_{key}", markup=True)
+            if key == "neighbors":
+                yield DataTable(id="rep_neighbors")
+            else:
+                yield Static("[dim]Not loaded yet[/dim]", id=f"rep_{key}", markup=True)
+
+    def _compose_console(self):
+        """Console section: transcript + input for remote CLI commands.
+
+        The command is sent as a DM with txt_type=CLI_DATA and the reply
+        comes back as a contact message with the same txt_type — see
+        MeshCoreClient.repeater_cli. Interactive: no ⟳/Refresh-all.
+        """
+        with Collapsible(
+            title="Console",
+            id="rep_sec_console",
+            classes="section",
+            collapsed=False,
+        ):
+            with Horizontal(classes="rep_sec_bar"):
+                yield Button("Clear", compact=True, id="rep_console_clear")
+                yield Static("", id="rep_hint_console", markup=True)
+            # min_width=0 + wrap: RichLog-default (78) orsakar
+            # horisontell overflow i kolumnens 1fr-bredd
+            yield RichLog(
+                id="rep_console_log",
+                markup=True,
+                wrap=True,
+                min_width=0,
+            )
+            with Horizontal(id="rep_console_row"):
+                yield ConsoleInput(
+                    placeholder="Command...", id="rep_console_input", compact=True
+                )
+                yield Button("Send", compact=True, id="rep_console_send")
+
+    def on_unmount(self):
+        if self._load_task and not self._load_task.done():
+            self._load_task.cancel()
+
+    @on(Button.Pressed)
+    async def on_button_pressed(self, event: Button.Pressed) -> None:
+        bid = event.button.id or ""
+        if bid == "rep_logout":
+            await self.repeater.show_login()
+        elif bid == "rep_refresh_all":
+            await self._load_all()
+        elif bid.startswith("rep_refresh_"):
+            key = bid.removeprefix("rep_refresh_")
+            if key in SECTIONS:
+                await self._load_section(key)
+        elif bid == "rep_console_send":
+            await self._console_send()
+        elif bid == "rep_console_clear":
+            self._console_clear()
+
+    @on(Input.Submitted, "#rep_console_input")
+    async def on_console_submitted(self, event: Input.Submitted) -> None:
+        await self._console_send()
+
+    async def _load_all(self):
+        # The mesh lock serializes requests anyway; sequential loading
+        # avoids piled-up timeouts. Ignored if a load is already running.
+        if self._loading:
+            return
+        self._loading = True
+        try:
+            for key in SECTIONS:
+                await self._load_section(key)
+        finally:
+            self._loading = False
+
+    async def _load_section(self, key):
+        self._set_hint(key, "[dim]Loading...[/dim]")
+
+        try:
+            await self._fetch_and_render(key)
+        except Exception as e:
+            # A broken section must not be able to kill _load_all — show
+            # the error in the section instead.
+            self._set_content(key, f"[red]Error: {e}[/red]")
+            self._set_hint(key, "[red]Failed[/red]")
+            return
+
+        self._set_hint(key, f"[dim]Updated {time.strftime('%H:%M:%S')}[/dim]")
+
+    async def _fetch_and_render(self, key):
+        client = self.repeater.client
+
+        if key == "status":
+            data = await client.repeater_status(self.repeater.public_key)
+            self._set_content(key, self._render_status(data))
+        elif key == "telemetry":
+            data = await client.repeater_telemetry(self.repeater.public_key)
+            self._set_content(key, self._render_telemetry(data))
+        elif key == "radio":
+            self._set_content(key, self._render_radio(None))
+        elif key == "lpp":
+            data = await client.repeater_mma(self.repeater.public_key)
+            self._set_content(key, self._render_lpp(data))
+        elif key == "acl":
+            data = await client.repeater_acl(self.repeater.public_key)
+            self._set_content(key, self._render_acl(data))
+        elif key == "regions":
+            data = await client.repeater_regions(self.repeater.public_key)
+            self._set_content(key, self._render_regions(data))
+        elif key == "neighbors":
+            data = await client.repeater_neighbours(self.repeater.public_key)
+            self._render_neighbors(data)
+        elif key == "owner":
+            data = await client.repeater_owner_info(self.repeater.public_key)
+            self._set_content(key, self._render_owner(data))
+
+    def _set_content(self, key, text):
+        try:
+            self.query_one(f"#rep_{key}", Static).update(text)
+        except NoMatches:
+            pass
+
+    def _set_hint(self, key, text):
+        try:
+            self.query_one(f"#rep_hint_{key}", Static).update(text)
+        except NoMatches:
+            pass
+
+    # ---------- Renderers (one per section; editing will be built on them later) ----------
+
+    def _render_status(self, data):
+        if not data:
+            return "[dim]No response from repeater[/dim]"
+        lines = [
+            f"Battery:              {data.get('bat')} mV",
+            f"Uptime:               {_fmt_timeago(data.get('uptime'))}",
+            f"Airtime TX:           {data.get('airtime')} ms",
+            f"Airtime RX:           {data.get('rx_airtime')} ms",
+            "--------------------------------------------",
+            f"Noise floor:          {data.get('noise_floor')} dBm",
+            f"Last RSSI:            {data.get('last_rssi')} dBm",
+            f"Last SNR:             {data.get('last_snr')}",
+            "--------------------------------------------",
+            f"RX/TX:                {data.get('nb_recv')} recv / {data.get('nb_sent')} sent",
+            f"Flood RX/TX:          {data.get('recv_flood')} / {data.get('sent_flood')}",
+            f"Direct RX/TX:         {data.get('recv_direct')} / {data.get('sent_direct')}",
+            f"Dups:                 {data.get('direct_dups')} direct / {data.get('flood_dups')} flood",
+        ]
+        if data.get("recv_errors") is not None:
+            lines.append(
+            f"RX errors:            {data.get('recv_errors')}"
+            )
+        return "\n".join(lines)
+
+    def _render_telemetry(self, data):
+        # req_telemetry_sync returns the readings list directly
+        # (old dict format with "lpp" key kept as fallback)
+        if isinstance(data, list):
+            readings = data
+        else:
+            readings = (data or {}).get("lpp") or []
+        if not readings:
+            return "[dim]No telemetry readings[/dim]"
+        lines = [f"{r.get('type', '?')}: {_fmt_value(r.get('value'))}" for r in readings]
+        return "\n".join(lines)
+
+    def _render_radio(self, data):
+        # The companion protocol has no readback for remote radio
+        # settings — placeholder until editing (e.g. via CLI) is built.
+        return "[dim]Readback of remote radio settings is not supported by the companion protocol.[/dim]"
+
+    def _render_lpp(self, data):
+        if not data:
+            return "[dim]No LPP statistics (last 24 h)[/dim]"
+        lines = [
+            f"{d.get('type', '?')}: min {d.get('min')} / avg {d.get('avg')} / max {d.get('max')}"
+            for d in data
+        ]
+        return "\n".join(lines)
+
+    def _render_acl(self, data):
+        # req_acl_sync returns the ACL list directly
+        # (old dict format with "acl_data" key kept as fallback)
+        if isinstance(data, list):
+            entries = data
+        else:
+            entries = (data or {}).get("acl_data") or []
+        if not entries:
+            return "[dim]ACL empty or no response[/dim]"
+        client = self.repeater.client
+        lines = []
+        for entry in entries:
+            key = entry.get("key", "")
+            # ACL keys are prefixes (12 hex chars); the name is looked up
+            # in the local contact book, otherwise fall back to the key
+            name = client.contact_name(key) or key
+            role = PERM_ROLES.get(entry.get("perm", 0) & 0x03, "?")
+            lines.append(f"{name}  {role}")
+        return "\n".join(lines)
+
+    def _render_regions(self, data):
+        if not data:
+            return "[dim]No response[/dim]"
+        return str(data)
+
+    def _render_neighbors(self, data):
+        table = self.query_one("#rep_neighbors", DataTable)
+
+        # Clear previous content and columns
+        table.clear(columns=True)
+
+        table.add_columns("Neighbor", "SNR", "Last seen")
+
+        if not data:
+            table.add_row("No response", "-", "-")
+            return
+
+        client = self.repeater.client
+        neighbours = data.get("neighbours") or []
+        total = data.get("neighbours_count", len(neighbours))
+
+        for n in neighbours:
+            key = n.get("pubkey", "")
+            name = client.contact_name(key) or key
+
+            snr = n.get("snr", "?")
+            secs_ago = n.get("secs_ago", "?")
+
+            table.add_row(
+                name,
+                str(snr),
+                _fmt_timeago(secs_ago)
+            )
+
+        if not neighbours:
+            table.add_row("No neighbors found", "-", "-")
+
+    def _render_owner(self, data):
+        if not data:
+            return "[dim]No response (requires firmware ver. level 2+)[/dim]"
+        lines = [
+            f"Firmware: {data.get('firmware_version', '?')}",
+            f"Name:     {data.get('name', '?')}",
+            f"Owner:    {data.get('owner', '?')}",
+        ]
+        return "\n".join(lines)
+
+    # ---------- Console (remote CLI) ----------
+
+    def _console_line(self, kind, text):
+        """Appends a line to the transcript. kind: > sent, < reply,
+        ! error, * info. The text must be escaped by the caller
+        (rich.markup) — only the kind prefix is our own markup."""
+        try:
+            log = self.query_one("#rep_console_log", RichLog)
+        except NoMatches:
+            return
+        color = {">": "cyan", "<": "white", "!": "red", "*": "dim"}.get(kind, "white")
+        log.write(f"[{color}]{kind}[/] {text}")
+
+    def _console_clear(self):
+        try:
+            self.query_one("#rep_console_log", RichLog).clear()
+        except NoMatches:
+            pass
+
+    def _set_console_enabled(self, enabled):
+        for widget in self.query("#rep_console_input, #rep_console_send"):
+            widget.disabled = not enabled
+
+    async def _console_send(self):
+        client = self.repeater.client
+
+        if self._console_busy:
+            return
+
+        try:
+            inp = self.query_one("#rep_console_input", ConsoleInput)
+        except NoMatches:
+            return
+
+        command = inp.value.strip()
+        if not command:
+            return
+
+        # Guard even if the input was forced active while offline
+        if not client.connected or client.mc is None:
+            self._console_line("!", "[red]Radio not connected[/red]")
+            return
+
+        # TODO: confirmation dialog for dangerous commands (reboot, erase,
+        # factory, set prv.key, start ota, ...) before they are sent —
+        # MeshMonitor has a similar guard. Deliberately skipped in v1.
+
+        self._console_busy = True
+        self._set_console_enabled(False)
+        inp.push_history(command)
+        inp.value = ""
+        self._console_line(">", escape(command))
+        self._set_hint("console", "[dim]Sending...[/dim]")
+
+        reply = await client.repeater_cli(self.repeater.public_key, command)
+
+        self._console_busy = False
+        self._set_console_enabled(True)
+
+        if reply is None:
+            self._console_line(
+                "!",
+                "[red]No reply — timeout. The session may have expired; "
+                "log in again.[/red]",
+            )
+            self._set_hint("console", "[red]No reply[/red]")
+        else:
+            self._console_line("<", escape(reply))
+            self._set_hint(
+                "console", f"[dim]Updated {time.strftime('%H:%M:%S')}[/dim]"
+            )

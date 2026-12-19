@@ -1,0 +1,587 @@
+
+import asyncio
+import time
+from meshcore import MeshCore, EventType
+from meshcore.packets import AdvType
+
+
+class MeshCoreClient:
+
+    def __init__(
+        self,
+        port="/dev/ttyACM0",
+        retry_interval=5,
+        heartbeat_interval=30,
+        heartbeat_timeout=10
+    ):
+        self.port = port
+        self.retry_interval = retry_interval
+        self.heartbeat_interval = heartbeat_interval
+        self.heartbeat_timeout = heartbeat_timeout
+
+        self.mc = None
+        self.running = False
+        self.connected = False
+        self.disconnected_event = False
+
+        self.on_status = None
+        self.task = None
+
+        self.node_info      = {}
+        self.node_bat       = {}
+        self.node_hashSize  = {}
+
+        self.contacts = {}
+        self.channels = {}
+
+        self.channels_messages = {}
+        self.contacts_messages = {}
+
+        # In-memory-only repeater passwords (never written to disk),
+        # key: repeater's public key -> value: password
+        self.remembered_passwords = {}
+
+        # Serializes CLI commands toward repeaters: the protocols have no
+        # request-id, so at most one command may be "in flight" at a time
+        # — otherwise replies get mixed up between callers.
+        self._cli_lock = asyncio.Lock()
+
+    def notify(self, status, message):
+        if self.on_status:
+            self.on_status(status, message)
+
+    async def start(self):
+        if self.running:
+            return
+
+        self.running = True
+        self.task = asyncio.create_task(self.connection_loop())
+
+    async def connection_loop(self):
+
+        loop = asyncio.get_running_loop()
+
+        while self.running:
+
+            # Connect if disconnected
+            if self.mc is None:
+
+                self.notify("connecting", "Connecting...")
+
+                try:
+                    self.mc = await MeshCore.create_serial(self.port,debug=True)
+
+                    self.mc.subscribe(
+                        EventType.DISCONNECTED,
+                        self.handle_disconnect
+                    )
+
+                    self.mc.subscribe(
+                        EventType.CHANNEL_MSG_RECV,
+                        self.handle_channel_message
+                    )
+
+                    self.mc.subscribe(
+                        EventType.CONTACT_MSG_RECV,
+                        self.handle_contact_message
+                    )
+
+                    await self.mc.start_auto_message_fetching()
+
+                    while True:
+                        res = await self.mc.commands.get_msg()
+                        if res.type in (EventType.NO_MORE_MSGS, EventType.ERROR):
+                            break
+                        
+                    result = await self.mc.commands.send_appstart()
+                    self.node_info = result.payload
+
+                    node_bat = await self.mc.commands.get_bat()
+                    self.node_bat = node_bat.payload
+
+                    node_hashSize = await self.mc.commands.get_path_hash_mode()
+                    self.node_hashSize = node_hashSize
+
+                    await self.load_contacts()
+                    await self.load_channels()
+
+                    self.connected = True
+                    self.disconnected_event = False
+
+                    self.notify("connected", "Radio connected")
+
+                    next_heartbeat = (
+                        loop.time() + self.heartbeat_interval
+                    )
+
+                except Exception as e:
+
+                    self.mc = None
+                    self.connected = False
+
+                    self.notify("disconnected", f"Connect failed: {e}")
+
+                    await asyncio.sleep(self.retry_interval)
+                    continue
+
+            try:
+                await asyncio.sleep(1)
+
+                mc = self.mc
+
+                if mc is None:
+                    continue
+
+                # Check connection state
+                if self.disconnected_event or not mc.is_connected:
+                    raise ConnectionError("Radio disconnected")
+
+                # Heartbeat timer
+                if loop.time() >= next_heartbeat:
+
+                    self.notify("checking", "Checking radio...")
+
+                    # Send heartbeat and wait for response
+                    result = await asyncio.wait_for(
+                        mc.commands.get_bat(),
+                        timeout=self.heartbeat_timeout
+                    )
+
+                    # Check heartbeat response
+                    if result.type == EventType.ERROR:
+                        raise ConnectionError(
+                            f"Heartbeat failed: {result.payload}"
+                        )
+
+                    if self.disconnected_event or not mc.is_connected:
+                        raise ConnectionError("Radio disconnected")
+
+                    self.notify("connected", "Radio OK - Heartbeat OK")
+                    self.node_bat = result.payload
+
+                    next_heartbeat = (
+                        loop.time() + self.heartbeat_interval
+                    )
+
+            except asyncio.CancelledError:
+                raise
+
+            except Exception as e:
+
+                old_connection = self.mc
+
+                self.mc = None
+                self.connected = False
+                self.disconnected_event = False
+
+                self.notify("disconnected", str(e))
+
+                if old_connection:
+                    try:
+                        await old_connection.disconnect()
+                    except Exception:
+                        pass
+
+                await asyncio.sleep(self.retry_interval)
+
+    async def handle_disconnect(self, event):
+        self.disconnected_event = True
+
+    async def handle_channel_message(self, event):
+        msg = event.payload
+        idx = msg["channel_idx"]
+
+        if idx not in self.channels_messages:
+            self.channels_messages[idx] = []
+
+        self.channels_messages[idx].append(msg)
+
+    async def handle_contact_message(self, event):
+        msg = event.payload
+
+        # CLI responses (txt_type=CLI_DATA) belong to the repeater console,
+        # not the chat — otherwise CLI output leaks into the chat view.
+        if msg.get("txt_type") == 1:
+            return
+
+        prefix = msg.get("pubkey_prefix", "")
+
+        if prefix not in self.contacts_messages:
+            self.contacts_messages[prefix] = []
+
+        self.contacts_messages[prefix].append(msg)
+
+    def pop_channel_messages(self, idx):
+        return self.channels_messages.pop(idx, [])
+
+    def pop_contact_messages(self, pubkey_prefix):
+        return self.contacts_messages.pop(pubkey_prefix, [])
+
+    async def disconnect(self,shutdown=False):
+
+        self.running = False
+
+        if self.task:
+            self.task.cancel()
+
+            try:
+                await self.task
+            except asyncio.CancelledError:
+                pass
+
+            self.task = None
+
+        if self.mc:
+            try:
+                await self.mc.disconnect()
+            except Exception:
+                pass
+
+        self.mc = None
+        self.connected = False
+        if not shutdown:
+            self.notify("disconnected", "Manuall disconnect")
+
+    async def load_contacts(self):
+        if self.mc is not None:
+            result = await self.mc.commands.get_contacts()
+            if result.type == EventType.ERROR:
+                print(f"Error getting contacts: {result.payload}")
+            else:
+                self.contacts = result.payload or {}
+
+    async def load_channels(self):
+        if self.mc is not None:
+            for idx in range(8):
+                res = await self.mc.commands.get_channel(idx)
+
+                if res.type == EventType.ERROR:
+                    break
+                if res.payload.get("channel_name") == "":
+                    break
+
+                self.channels[idx] = res.payload
+
+    async def get_channel_name_by_idx(self, channel):
+        if self.mc is None:
+            return "Unknown"
+
+        result = await self.mc.commands.get_channel(channel)
+
+        if result.type == EventType.ERROR:
+            return "Unknown"
+
+        return result.payload.get("channel_name", "Unknown")
+
+    def contact_name(self, public_key):
+        """Synchronous name lookup: own node -> contact book.
+
+        Works with both full keys and prefixes (prefix matching).
+        Returns None if the node is not found — the caller can then fall
+        back to the key. Used by the repeater dashboard's renderers, which
+        are synchronous.
+        """
+        if not public_key:
+            return None
+
+        # The own key is not in the contact book (the node is not its own
+        # contact) — it lives in node_info from SELF_INFO/appstart.
+        # Callers may pass a prefix (ACL: 12 chars, neighbors: 8),
+        # so we match with own_key.startswith(received).
+        own_key = (self.node_info or {}).get("public_key") or ""
+        if own_key and own_key.lower().startswith(public_key.lower()):
+            return (self.node_info or {}).get("name") or None
+
+        if self.mc is not None:
+            contact = self.mc.get_contact_by_key_prefix(public_key)
+            if contact:
+                return contact.get("adv_name") or None
+        return None
+
+    async def get_contact_name_by_pub(self, public_key):
+        name = self.contact_name(public_key)
+        return name if name else "Unknown"
+
+    async def send_message_channel(self,channel_idx,message):
+        result = await self.mc.commands.send_chan_msg(channel_idx,message)
+
+        if result.type == EventType.ERROR:
+            return False
+        else:
+            return True
+    async def send_message_contact(self,public_key,message):
+        result = await self.mc.commands.send_msg(public_key,message)
+
+        if result.type == EventType.ERROR:
+            return False
+        else:
+            return True
+
+    async def save_radio_settings(self, name, freq, bw, sf, cr, tx_power):
+        if self.mc is None or not self.connected:
+            return False
+
+        try:
+            res = await self.mc.commands.set_radio(freq, bw, sf, cr)
+            if res.type == EventType.ERROR:
+                return False
+
+            res = await self.mc.commands.set_tx_power(tx_power)
+            if res.type == EventType.ERROR:
+                return False
+
+            res = await self.mc.commands.set_name(name)
+            if res.type == EventType.ERROR:
+                return False
+        except Exception:
+            return False
+
+        self.node_info.update({
+            "name": name,
+            "radio_freq": freq,
+            "radio_bw": bw,
+            "radio_sf": sf,
+            "radio_cr": cr,
+            "tx_power": tx_power,
+        })
+        return True
+
+    async def set_private_key(self, key_hex):
+        if self.mc is None or not self.connected:
+            return False
+
+        try:
+            # The firmware's import (CMD 0x18) requires 64 bytes in the
+            # orlp/ed25519 expanded format: clamped scalar + signing prefix
+            # taken from SHA-512(seed)
+            key = bytes.fromhex(key_hex)
+            if len(key) != 64:
+                return False
+            res = await self.mc.commands.import_private_key(key)
+            if res.type == EventType.ERROR:
+                return False
+        except Exception:
+            return False
+
+        try:
+            # Fire-and-forget: the device may stop responding right after reboot
+            await self.mc.commands.reboot()
+        except Exception:
+            pass
+
+        return True
+
+    async def export_private_key(self):
+        """Returns the device's private key as 128 hex characters (64 bytes,
+        orlp/ed25519 expanded format), or None if the export fails
+        or is disabled in the firmware."""
+        if self.mc is None or not self.connected:
+            return None
+
+        try:
+            res = await self.mc.commands.export_private_key()
+            if res.type == EventType.PRIVATE_KEY:
+                return res.payload["private_key"].hex()
+        except Exception:
+            pass
+
+        return None
+
+    # ---------- Repeater login and dashboard data ----------
+
+    async def login_repeater(self, public_key, password="", timeout=30):
+        """Logs in to a remote repeater (LOGIN_REQ 0x1a).
+
+        Empty password = guest/ACL login: the firmware only accepts it if
+        our public key is already in the repeater's ACL, otherwise it stays
+        silent. A wrong password usually results in silence (timeout) rather
+        than an explicit LOGIN_FAILED.
+
+        Subscribes to LOGIN_SUCCESS/LOGIN_FAILED before send_login and
+        filters on the pubkey prefix (older firmware sends no prefix, in
+        which case the event is accepted conditionally).
+
+        Returns:
+            (ok, payload) — payload is the LOGIN_SUCCESS payload with
+            "permissions" (raw permission byte) on success, otherwise None.
+        """
+        if self.mc is None or not self.connected:
+            return False, None
+
+        received = asyncio.Event()
+        box = {}
+
+        async def on_login_event(event):
+            prefix = (
+                event.attributes.get("pubkey_prefix")
+                or (event.payload or {}).get("pubkey_prefix")
+                or ""
+            )
+            if not prefix or prefix.lower() == public_key[:12].lower():
+                box["event"] = event
+                received.set()
+
+        sub_success = self.mc.subscribe(EventType.LOGIN_SUCCESS, on_login_event)
+        sub_failed = self.mc.subscribe(EventType.LOGIN_FAILED, on_login_event)
+        try:
+            res = await self.mc.commands.send_login(public_key, password)
+            if res.type == EventType.ERROR:
+                return False, None
+
+            # The firmware's suggested_timeout is in ms (×800 units); fallback
+            # 15 s, everything capped by the timeout parameter
+            suggested = (res.payload or {}).get("suggested_timeout", 0)
+            wait = suggested / 800 if suggested else 15.0
+            wait = min(wait, timeout)
+
+            try:
+                await asyncio.wait_for(received.wait(), timeout=wait)
+            except asyncio.TimeoutError:
+                return False, None
+
+            event = box["event"]
+            if event.type == EventType.LOGIN_FAILED:
+                return False, None
+
+            return True, dict(event.payload or {})
+        except Exception:
+            return False, None
+        finally:
+            if self.mc is not None:
+                self.mc.unsubscribe(sub_success)
+                self.mc.unsubscribe(sub_failed)
+
+    async def logout_repeater(self, public_key):
+        """Fire-and-forget logout (LOGOUT_REQ 0x1d) toward a repeater."""
+        if self.mc is None or not self.connected:
+            return
+
+        try:
+            await self.mc.commands.send_logout(public_key)
+        except Exception:
+            pass
+
+    async def repeater_status(self, public_key):
+        """Node info (REQ_STATUS): uptime, battery, noise, RX/TX counters, etc."""
+        if self.mc is None or not self.connected:
+            return None
+        try:
+            return await self.mc.commands.req_status_sync(public_key)
+        except Exception:
+            return None
+
+    async def repeater_telemetry(self, public_key):
+        """Current LPP readings (REQ_TELEMETRY)."""
+        if self.mc is None or not self.connected:
+            return None
+        try:
+            return await self.mc.commands.req_telemetry_sync(public_key)
+        except Exception:
+            return None
+
+    async def repeater_acl(self, public_key):
+        """The repeater's ACL list (REQ_ACL): [{key, perm}, ...]."""
+        if self.mc is None or not self.connected:
+            return None
+        try:
+            return await self.mc.commands.req_acl_sync(public_key)
+        except Exception:
+            return None
+
+    async def repeater_regions(self, public_key):
+        """Allowed regions (anonymous request, requires no login)."""
+        if self.mc is None or not self.connected:
+            return None
+        try:
+            return await self.mc.commands.req_regions_sync(public_key)
+        except Exception:
+            return None
+
+    async def repeater_neighbours(self, public_key):
+        """The repeater's neighbours (REQ_NEIGHBOURS)."""
+        if self.mc is None or not self.connected:
+            return None
+        try:
+            return await self.mc.commands.req_neighbours_sync(public_key)
+        except Exception:
+            return None
+
+    async def repeater_owner_info(self, public_key):
+        """Firmware version, name and owner (REQ_OWNER_INFO, requires login
+        and firmware ver. level 2+)."""
+        if self.mc is None or not self.connected:
+            return None
+        try:
+            return await self.mc.commands.req_owner_info_sync(public_key)
+        except Exception:
+            return None
+
+    async def repeater_mma(self, public_key, hours=24):
+        """Min/max/average statistics per LPP sensor for the past hours
+        (REQ_MMA)."""
+        if self.mc is None or not self.connected:
+            return None
+        try:
+            end = int(time.time())
+            start = end - hours * 3600
+            return await self.mc.commands.req_mma_sync(public_key, start, end)
+        except Exception:
+            return None
+
+    async def repeater_cli(self, public_key, command, timeout=30):
+        """Sends a CLI command to a repeater and waits for the reply.
+
+        MeshCore's remote CLI: the command is sent as a DM with
+        txt_type=CLI_DATA (1); the repeater runs it in its CommonCLI and
+        replies with a single DM with txt_type=CLI_DATA. The protocol has
+        no request-id — correlation happens on the sender's pubkey prefix,
+        so the commands are serialized (_cli_lock): one at a time. Without
+        a valid login (ACL) the repeater silently drops commands → timeout.
+
+        Returns:
+            The reply text (str), or None on timeout/error/offline.
+        """
+        if self.mc is None or not self.connected:
+            return None
+
+        prefix = public_key[:12].lower()
+        received = asyncio.Event()
+        box = {}
+
+        async def on_reply(event):
+            msg = event.payload or {}
+            if msg.get("txt_type") != 1:  # CLI_DATA
+                return
+            if (msg.get("pubkey_prefix") or "").lower() != prefix:
+                return
+            box["text"] = msg.get("text", "")
+            received.set()
+
+        async with self._cli_lock:
+            # Subscribe inside the lock: a subscription taken before another
+            # in-progress command would catch that command's reply as its own.
+            sub = self.mc.subscribe(EventType.CONTACT_MSG_RECV, on_reply)
+            try:
+                res = await self.mc.commands.send_cmd(
+                    public_key, command, dst_type=AdvType.REPEATER.value
+                )
+                if res.type == EventType.ERROR:
+                    return None
+
+                # The firmware's suggested_timeout is in ms (×800 units);
+                # fallback 15 s, everything capped by the timeout parameter
+                suggested = (res.payload or {}).get("suggested_timeout", 0)
+                wait = suggested / 800 if suggested else 15.0
+                wait = min(wait, timeout)
+
+                try:
+                    await asyncio.wait_for(received.wait(), timeout=wait)
+                except asyncio.TimeoutError:
+                    return None
+
+                return box.get("text")
+            except Exception:
+                return None
+            finally:
+                if self.mc is not None:
+                    self.mc.unsubscribe(sub)
