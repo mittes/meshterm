@@ -19,18 +19,17 @@ from textual.widgets import Label, Input, Checkbox, Button, Rule, Static, Collap
 # _render_<key> methods.
 # The console (#rep_sec_console) is interactive and is NOT part of SECTIONS —
 # no ⟳/Refresh all, but a Clear button in the bar.
-SECTIONS = ["status", "telemetry", "radio", "lpp", "acl", "regions", "neighbors", "owner"]
+SECTIONS = ["status", "telemetry", "radio", "acl", "regions", "neighbors", "owner"]
 
 # Two-column layout: main sections to the left, neighbors and owner info to the right.
 # The column split only affects layout — SECTIONS (load order) is unchanged.
-LEFT_SECTIONS = ["status", "telemetry", "radio", "lpp", "acl", "regions"]
+LEFT_SECTIONS = ["status", "telemetry", "radio", "acl", "regions"]
 RIGHT_SECTIONS = ["neighbors", "owner"]
 
 SECTION_TITLES = {
     "status": "Telemetry",
     "telemetry": "LPP Sensors",
-    "radio": "Radio settings",  
-    "lpp": "LPP statistics (24 h)", # TODO remove along with related code, not relevant for repeaters with standard firmware
+    "radio": "Radio settings",
     "acl": "ACL",
     "regions": "Regions",
     "neighbors": "Neighbors",
@@ -384,9 +383,6 @@ class RepeaterDashboard(VerticalScroll):
             self._set_content(key, self._render_telemetry(data))
         elif key == "radio":
             self._set_content(key, self._render_radio(None))
-        elif key == "lpp":
-            data = await client.repeater_mma(self.repeater.public_key)
-            self._set_content(key, self._render_lpp(data))
         elif key == "acl":
             data = await client.repeater_acl(self.repeater.public_key)
             self._set_content(key, self._render_acl(data))
@@ -454,15 +450,6 @@ class RepeaterDashboard(VerticalScroll):
         # The companion protocol has no readback for remote radio
         # settings — placeholder until editing (e.g. via CLI) is built.
         return "[dim]Readback of remote radio settings is not supported by the companion protocol.[/dim]"
-
-    def _render_lpp(self, data):
-        if not data:
-            return "[dim]No LPP statistics (last 24 h)[/dim]"
-        lines = [
-            f"{d.get('type', '?')}: min {d.get('min')} / avg {d.get('avg')} / max {d.get('max')}"
-            for d in data
-        ]
-        return "\n".join(lines)
 
     def _render_acl(self, data):
         # req_acl_sync returns the ACL list directly

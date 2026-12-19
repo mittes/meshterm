@@ -516,18 +516,6 @@ class MeshCoreClient:
         except Exception:
             return None
 
-    async def repeater_mma(self, public_key, hours=24):
-        """Min/max/average statistics per LPP sensor for the past hours
-        (REQ_MMA)."""
-        if self.mc is None or not self.connected:
-            return None
-        try:
-            end = int(time.time())
-            start = end - hours * 3600
-            return await self.mc.commands.req_mma_sync(public_key, start, end)
-        except Exception:
-            return None
-
     async def repeater_cli(self, public_key, command, timeout=30):
         """Sends a CLI command to a repeater and waits for the reply.
 
