@@ -49,7 +49,6 @@ meshterm/
 ├── interface.py                # MeshTerm app: header, tabs, routing between screens
 ├── meshcore_client.py          # Serial radio client: connection loop, heartbeat,
 │                               #   contacts/channels/messages, repeater CLI helpers
-├── utils.py                    # Small helpers (widget-ID sanitizing)
 ├── interface_modules/
 │   └── sidebar.py              # Channel / contact / repeater lists
 ├── screens/

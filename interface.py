@@ -3,7 +3,6 @@ from textual import on
 from textual.css.query import NoMatches
 
 from meshcore_client import MeshCoreClient
-from utils import sanitize_id
 
 from screens.Settings import Settings
 from screens.Channel_chat import Channel_chat
@@ -127,29 +126,32 @@ class MeshTerm(App):
             tabs = self.query_one(TabbedContent)
             idx = int(event.button.name)
             name = await self.client.get_channel_name_by_idx(idx)
-            clean_name = sanitize_id(name)
 
-            if not tabs.query(f"#{clean_name}"):
+            tab_id = f"channel_{idx}"
+
+            if not tabs.query(f"#{tab_id}"):
                 new_pane = TabPane(
-                    f"{name}(2)[@click=app.close_tab('{clean_name}')]×[/]",
+                    f"{name}[@click=app.close_tab('{tab_id}')]×[/]",
                     Channel_chat(self.client,idx,name),
-                    id=f"{clean_name}"
+                    id=tab_id
                 )
                 await tabs.add_pane(new_pane)
-                tabs.active = f"{clean_name}"
+                tabs.active = tab_id
         if "contact_click" in event.button.classes:
             tabs = self.query_one(TabbedContent)
             public_key = event.button.name
             name = await self.client.get_contact_name_by_pub(public_key)
-            clean_name = sanitize_id(name)
-            if not tabs.query(f"#{clean_name}"):
+
+            tab_id = f"contact_{public_key}"
+
+            if not tabs.query(f"#{tab_id}"):
                 new_pane = TabPane(
-                    f"{name}[@click=app.close_tab('{clean_name}')]×[/]",
+                    f"{name}[@click=app.close_tab('{tab_id}')]×[/]",
                     Contact_chat(self.client,public_key,name),
-                    id=f"{clean_name}"
+                    id=tab_id
                 )
                 await tabs.add_pane(new_pane)
-                tabs.active = f"{clean_name}"
+                tabs.active = tab_id
         if "repeater_click" in event.button.classes:
             tabs = self.query_one(TabbedContent)
             public_key = event.button.name.removeprefix("repeater_")
