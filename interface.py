@@ -53,6 +53,7 @@ class MeshTerm(App):
         "css/settings.tcss",
         "css/chat.tcss",
         "css/repeater.tcss",
+        "css/addContact.tcss",
     ]
 
     def debug(self, message):

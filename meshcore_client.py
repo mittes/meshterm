@@ -317,11 +317,8 @@ class MeshCoreClient:
         else:
             return True
 
-    async def add_channel(self, idx, name, secret=None):
+    async def add_channel(self, idx, name, secret):
         """Write a channel to the device via set_channel (CMD 0x20).
-
-        *secret* defaults to None, in which case the library derives it
-        from sha256(name), matching the firmware's public-channel behavior.
         """
         if self.mc is None or not self.connected:
             return False
@@ -339,26 +336,27 @@ class MeshCoreClient:
         await self.load_channels()
         return True
 
-    async def add_contact(self, public_key_hex, name, lat=None, lon=None):
+    async def add_contact(self, public_key_hex, name, contact_type=1):
         """Write a contact to the device via update_contact (CMD 0x09).
 
-        The record is a manual CLI contact with no path, no advertisement
-        data and an optional last known position.
+        The record is a manual contact with no path and no advertisement
+        data. ``contact_type`` is the MeshCore contact type number
+        (1 = CLI, 2 = REP, 3 = ROOM).
         """
         if self.mc is None or not self.connected:
             return False
 
         contact = {
             "public_key": public_key_hex,
-            "type": 1,  # CLI
+            "type": contact_type,
             "flags": 0,
             "out_path": "",
             "out_path_len": -1,
             "out_path_hash_mode": 0,
             "adv_name": name,
             "last_advert": 0,
-            "adv_lat": lat if lat is not None else 0.0,
-            "adv_lon": lon if lon is not None else 0.0,
+            "adv_lat": 0.0,
+            "adv_lon": 0.0,
         }
 
         # Some firmwares reject manual contact adds unless this setting

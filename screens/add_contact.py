@@ -1,10 +1,24 @@
+import os, hashlib
 from textual import on
 from textual.app import ComposeResult
 from textual.containers import Vertical, Horizontal
-from textual.widgets import Static, Input, Button, Label, RadioButton, RadioSet
+from textual.widgets import Static, Input, Button, Label, RadioButton, RadioSet,TabbedContent, TabPane,Select,Rule
 
 from meshcore_client import MeshCoreClient
 
+
+contact_types = [
+    ("Client", "client"),
+    ("Repeater", "repeater"),
+    ("Room server", "room"),
+]
+
+# MeshCore contact type numbers (NONE, CLI, REP, ROOM, SENS)
+contact_type_codes = {
+    "client": 1,
+    "repeater": 2,
+    "room": 3,
+}
 
 class AddContact(Vertical):
     """Form for manually adding a channel or a contact."""
@@ -14,87 +28,127 @@ class AddContact(Vertical):
         self.client = client
 
     def compose(self) -> ComposeResult:
-        with Vertical(id="add-form"):
-            yield Label("Add Channel/Contact", id="add-title")
+        with Vertical(id="add_contact_form"):
 
-            yield RadioSet(
-                RadioButton("Channel", id="type-channel", value=True),
-                RadioButton("Contact", id="type-contact"),
-                id="add-type",
-            )
+            with TabbedContent():
+                with TabPane("Add hashtag channel", id="add_hashtag_channel"):
+                    yield Label("Name")
+                    yield Input(placeholder="channel name", id="hashtag_name", classes="input")
+                    yield Rule()
+                    yield Button("Add", id="hashtag_submit", variant="primary", compact=True, disabled=not self.client.connected)
+                    yield Button("Cancel", classes="cancel", compact=True)
 
-            yield Label("Name", id="add-name-label")
-            yield Input(placeholder="Name", id="add-name", classes="input")
+                with TabPane("Add private channel", id="add_private_channel"):
+                    yield Label("Name")
+                    yield Input(placeholder="channel name", id="private_name", classes="input")
+                    yield Label("Channel key")
+                    yield Input(placeholder="32-character hex public key", id="private_secret_key", classes="input")
+                    yield Button("Generate secret", id="private_generate", variant="primary", compact=True)
+                    yield Rule()
+                    yield Button("Add", id="private_submit", variant="primary", compact=True, disabled=not self.client.connected)
+                    yield Button("Cancel", classes="cancel", compact=True)
 
-            yield Label("Public key (hex, 64 chars)", id="add-pubkey-label")
-            yield Input(placeholder="Public key", id="add-pubkey", classes="input")
-
-            with Horizontal(id="add-loc-row"):
-                with Vertical(classes="add-loc-col"):
-                    yield Label("Latitude (optional)", id="add-lat-label")
-                    yield Input(placeholder="e.g. 59.3293", id="add-lat", classes="input")
-                with Vertical(classes="add-loc-col"):
-                    yield Label("Longitude (optional)", id="add-lon-label")
-                    yield Input(placeholder="e.g. 18.0686", id="add-lon", classes="input")
-
-            with Horizontal(id="add-buttons"):
-                yield Button("Add", id="add-submit", variant="primary", disabled=not self.client.connected)
-                yield Button("Cancel", id="add-cancel")
+                with TabPane("Add contact", id="pane_add_contact"):
+                    yield Label("Name")
+                    yield Input(placeholder="Contact name", id="contact_name", classes="input")
+                    yield Label("Public key")
+                    yield Input(placeholder="64-character hex public key", id="contact_pubkey", classes="input")
+                    yield Label("Type")
+                    yield Select(contact_types, id="contact_type", classes="input",value="client", compact=True)
+                    yield Rule()
+                    yield Button("Add", id="contact_submit", variant="primary", compact=True, disabled=not self.client.connected)
+                    yield Button("Cancel", classes="cancel", compact=True)
 
             yield Static("", id="add-status")
 
-    def _is_channel(self) -> bool:
-        return self.query_one("#type-channel", RadioButton).value
-
-    def on_mount(self) -> None:
-        self._type_changed()
-
-    def _set_visible(self, widget_id: str, visible: bool) -> None:
-        widget = self.query_one(widget_id)
-        widget.display = visible
-
-    @on(RadioSet.Changed, "#add-type")
-    def _type_changed(self) -> None:
-        is_channel = self._is_channel()
-        # Channels only need a name; contacts need a public key.
-        self._set_visible("#add-pubkey", not is_channel)
-        self._set_visible("#add-pubkey-label", not is_channel)
-        self._set_visible("#add-loc-row", not is_channel)
-        self._set_visible("#add-lat-label", not is_channel)
-        self._set_visible("#add-lon-label", not is_channel)
-
-    @on(Button.Pressed, "#add-cancel")
+    @on(Button.Pressed, ".cancel")
     async def _cancel(self) -> None:
         await self.app.action_close_tab(self.parent.id)
 
-    @on(Button.Pressed, "#add-submit")
-    async def _submit(self) -> None:
+    @on(Button.Pressed, "#private_generate")
+    async def _generate(self) -> None:
+        self.query_one("#private_secret_key", Input).value = os.urandom(16).hex()
+
+    @on(Button.Pressed, "#contact_submit")
+    async def contact_submit(self) -> None:
         status = self.query_one("#add-status", Static)
-        name = self.query_one("#add-name", Input).value.strip()
+        name = self.query_one("#contact_name", Input).value.strip()
+        pubkey = self.query_one("#contact_pubkey", Input).value.strip()
+
+        #todo check if contact already exist
+
+        if not name:
+            status.update("[red]Name is required.[/red]")
+            return
+        if not pubkey:
+            status.update("[red]Public key is required.[/red]")
+            return
+
+        await self._add_contact(name, status)
+
+    @on(Button.Pressed, "#hashtag_submit")
+    async def hashtag_submit(self) -> None:
+        status = self.query_one("#add-status", Static)
+        name = self.query_one("#hashtag_name", Input).value.strip()
+
+        #todo check if channel already exist
+
         if not name:
             status.update("[red]Name is required.[/red]")
             return
 
-        if self._is_channel():
-            await self._add_channel(name, status)
-        else:
-            await self._add_contact(name, status)
+        if not name.startswith("#"):
+            name = f"#{name}"
 
-    async def _add_channel(self, name: str, status: Static) -> None:
+        secret = self.get_hashtag_secret(name)
+
+        await self._add_channel(name, secret, status)
+
+    @on(Button.Pressed, "#private_submit")
+    async def private_submit(self) -> None:
+        status = self.query_one("#add-status", Static)
+        name = self.query_one("#private_name", Input).value.strip()
+        secret_hex = self.query_one("#private_secret_key", Input).value.strip()
+
+        #todo check if channel already exist
+
+        if not name:
+            status.update("[red]Name is required.[/red]")
+            return
+        if not secret_hex:
+            status.update("[red]Secret key is required.[/red]")
+            return
+        try:
+            secret = bytes.fromhex(secret_hex)
+        except ValueError:
+            status.update("[red]Secret key is not valid hex.[/red]")
+            return
+        if len(secret) != 16:
+            status.update("[red]Secret key must be 32 hex long[/red]")
+            return            
+
+        await self._add_channel(name, secret, status)
+
+    def get_hashtag_secret(self,channel_name: str) -> bytes:
+        if not channel_name.startswith("#"):
+            channel_name = f"#{channel_name}"
+        return hashlib.sha256(channel_name.encode("utf-8")).digest()[:16]
+
+    async def _add_channel(self, name: str, secret: bytes, status: Static) -> None:
         # Use the first free channel slot (0-7), else append at the end.
         used = set(self.client.channels.keys())
         idx = next((i for i in range(8) if i not in used), None)
         if idx is None:
             status.update("[red]All 8 channel slots are in use.[/red]")
             return
-        ok = await self.client.add_channel(idx, name)
+        ok = await self.client.add_channel(idx, name, secret)
         if ok:
             status.update(f"[green]Channel '{name}' added (slot {idx}).[/green]")
         else:
             status.update("[red]Failed to add channel.[/red]")
 
     async def _add_contact(self, name: str, status: Static) -> None:
-        pubkey = self.query_one("#add-pubkey", Input).value.strip()
+        pubkey = self.query_one("#contact_pubkey", Input).value.strip()
         if len(pubkey) != 64:
             status.update("[red]Public key must be 64 hex characters.[/red]")
             return
@@ -104,19 +158,10 @@ class AddContact(Vertical):
             status.update("[red]Public key is not valid hex.[/red]")
             return
 
-        lat = lon = None
-        try:
-            lat_str = self.query_one("#add-lat", Input).value.strip()
-            lon_str = self.query_one("#add-lon", Input).value.strip()
-            if lat_str:
-                lat = float(lat_str)
-            if lon_str:
-                lon = float(lon_str)
-        except ValueError:
-            status.update("[red]Latitude/longitude must be numbers.[/red]")
-            return
+        type_value = self.query_one("#contact_type", Select).value
+        contact_type = contact_type_codes.get(type_value, 1)
 
-        ok = await self.client.add_contact(pubkey, name, lat=lat, lon=lon)
+        ok = await self.client.add_contact(pubkey, name, contact_type)
         if ok:
             status.update(f"[green]Contact '{name}' added.[/green]")
         else:
