@@ -112,6 +112,40 @@ class Settings(VerticalScroll):
         )
         yield Button("Save", id="save_settings", classes="button", compact=True, disabled=not self.client.connected)
         yield Static("", id="save_status")
+        yield Label("")
+
+        yield Label("[b]Device Info[/b]")
+        yield Rule()
+        yield Static(self._device_info_text(), id="device_info")
+        yield Button("Refresh", id="refresh_device_info", classes="button", compact=True, disabled=not self.client.connected)
+        yield Label("")
+
+    def _device_info_text(self) -> str:
+        """Render the device info payload (queried on connect) as text."""
+        info = self.client.device_info
+        if not info:
+            return "[dim]No device info available. Connect the device first.[/dim]"
+
+        fields = [
+            ("model", "Model"),
+            ("ver", "Version"),
+            ("fw_build", "Build"),
+            ("fw ver", "Firmware version"),
+            ("max_contacts", "Max contacts"),
+            ("max_channels", "Max channels"),
+            ("ble_pin", "BLE PIN"),
+            ("repeat", "Repeater mode"),
+            ("path_hash_mode", "Path hash mode"),
+        ]
+        lines = []
+        for key, label in fields:
+            value = info.get(key)
+            if value is None or value == "":
+                continue
+            if isinstance(value, bool):
+                value = "yes" if value else "no"
+            lines.append(f"{label}: {value}")
+        return "\n".join(lines) if lines else "[dim]No device info available.[/dim]"
 
     @on(Button.Pressed, "#disconnect")
     async def disconnect(self, event: Button.Pressed) -> None:
@@ -127,6 +161,18 @@ class Settings(VerticalScroll):
     @on(Input.Submitted, "#port")
     def save_port(self, event: Input.Submitted) -> None:
         self.client.port = event.value
+
+    @on(Button.Pressed, "#refresh_device_info")
+    async def refresh_device_info(self) -> None:
+        """Re-query the device for its info payload."""
+        self.query_one("#refresh_device_info", Button).disabled = True
+        self.query_one("#device_info", Static).update("[dim]Querying device...[/dim]")
+        ok = await self.client.query_device_info()
+        self.query_one("#refresh_device_info", Button).disabled = False
+        if ok:
+            self.query_one("#device_info", Static).update(self._device_info_text())
+        else:
+            self.query_one("#device_info", Static).update("[red]Device query failed.[/red]")
 
     @on(Button.Pressed, "#save_settings")
     async def save_settings(self, event: Button.Pressed) -> None:
