@@ -30,6 +30,7 @@ class MeshCoreClient:
         self.node_info      = {}
         self.node_bat       = {}
         self.node_hashSize  = {}
+        self.device_info    = {}
 
         self.contacts = {}
         self.channels = {}
@@ -95,6 +96,8 @@ class MeshCoreClient:
                         
                     result = await self.mc.commands.send_appstart()
                     self.node_info = result.payload
+
+                    await self.query_device_info()
 
                     node_bat = await self.mc.commands.get_bat()
                     self.node_bat = node_bat.payload
@@ -242,6 +245,31 @@ class MeshCoreClient:
         if not shutdown:
             self.notify("disconnected", "Manual disconnect")
 
+    async def query_device_info(self):
+        """Query the device for its info (CMD 0x16 0x03) and store it.
+
+        The payload contains firmware version, max_contacts, max_channels,
+        model, etc. (fields depend on firmware version).
+        """
+        if self.mc is None:
+            return False
+
+        try:
+            result = await self.mc.commands.send_device_query()
+        except Exception:
+            return False
+
+        if result.type == EventType.DEVICE_INFO:
+            self.device_info = result.payload or {}
+            return True
+
+        return False
+
+    @property
+    def max_channels(self):
+        """Number of channel slots the device supports (8 if unknown)."""
+        return self.device_info.get("max_channels", 8)
+
     async def load_contacts(self):
         if self.mc is not None:
             result = await self.mc.commands.get_contacts()
@@ -252,7 +280,7 @@ class MeshCoreClient:
 
     async def load_channels(self):
         if self.mc is not None:
-            for idx in range(8):
+            for idx in range(self.max_channels):
                 res = await self.mc.commands.get_channel(idx)
 
                 if res.type == EventType.ERROR:

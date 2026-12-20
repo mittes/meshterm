@@ -135,11 +135,12 @@ class AddContact(Vertical):
         return hashlib.sha256(channel_name.encode("utf-8")).digest()[:16]
 
     async def _add_channel(self, name: str, secret: bytes, status: Static) -> None:
-        # Use the first free channel slot (0-7), else append at the end.
+        # Use the first free channel slot (0..max_channels-1), else append at the end.
+        max_channels = self.client.max_channels
         used = set(self.client.channels.keys())
-        idx = next((i for i in range(8) if i not in used), None)
+        idx = next((i for i in range(max_channels) if i not in used), None)
         if idx is None:
-            status.update("[red]All 8 channel slots are in use.[/red]")
+            status.update(f"[red]All {max_channels} channel slots are in use.[/red]")
             return
         ok = await self.client.add_channel(idx, name, secret)
         if ok:
