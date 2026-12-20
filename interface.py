@@ -5,6 +5,7 @@ from textual.css.query import NoMatches
 from meshcore_client import MeshCoreClient
 
 from screens.Settings import Settings
+from screens.add_contact import AddContact
 from screens.Channel_chat import Channel_chat
 from screens.Contact_chat import Contact_chat
 from screens.repeater import Repeater
@@ -121,6 +122,18 @@ class MeshTerm(App):
                 )
                 await tabs.add_pane(new_pane)
                 tabs.active = "settings"
+
+        if event.button.id == "add":
+            tabs = self.query_one(TabbedContent)
+            tab_id = "add_contact"
+            if not tabs.query(f"#{tab_id}"):
+                new_pane = TabPane(
+                    f"Add Channel/Contact[@click=app.close_tab('{tab_id}')]×[/]",
+                    AddContact(self.client),
+                    id=tab_id
+                )
+                await tabs.add_pane(new_pane)
+                tabs.active = tab_id
 
         if "channel_click" in event.button.classes:
             tabs = self.query_one(TabbedContent)

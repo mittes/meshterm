@@ -317,6 +317,67 @@ class MeshCoreClient:
         else:
             return True
 
+    async def add_channel(self, idx, name, secret=None):
+        """Write a channel to the device via set_channel (CMD 0x20).
+
+        *secret* defaults to None, in which case the library derives it
+        from sha256(name), matching the firmware's public-channel behavior.
+        """
+        if self.mc is None or not self.connected:
+            return False
+
+        if secret is not None and isinstance(secret, str):
+            secret = secret.encode("utf-8")
+
+        try:
+            res = await self.mc.commands.set_channel(idx, name, secret)
+            if res.type == EventType.ERROR:
+                return False
+        except Exception:
+            return False
+
+        await self.load_channels()
+        return True
+
+    async def add_contact(self, public_key_hex, name, lat=None, lon=None):
+        """Write a contact to the device via update_contact (CMD 0x09).
+
+        The record is a manual CLI contact with no path, no advertisement
+        data and an optional last known position.
+        """
+        if self.mc is None or not self.connected:
+            return False
+
+        contact = {
+            "public_key": public_key_hex,
+            "type": 1,  # CLI
+            "flags": 0,
+            "out_path": "",
+            "out_path_len": -1,
+            "out_path_hash_mode": 0,
+            "adv_name": name,
+            "last_advert": 0,
+            "adv_lat": lat if lat is not None else 0.0,
+            "adv_lon": lon if lon is not None else 0.0,
+        }
+
+        # Some firmwares reject manual contact adds unless this setting
+        # is enabled; ignore failures (older firmware may not know it).
+        try:
+            await self.mc.commands.set_manual_add_contacts(True)
+        except Exception:
+            pass
+
+        try:
+            res = await self.mc.commands.update_contact(contact)
+            if res.type == EventType.ERROR:
+                return False
+        except Exception:
+            return False
+
+        await self.load_contacts()
+        return True
+
     async def save_radio_settings(self, name, freq, bw, sf, cr, tx_power):
         if self.mc is None or not self.connected:
             return False
