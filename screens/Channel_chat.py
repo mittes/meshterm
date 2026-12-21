@@ -99,9 +99,9 @@ class Channel_chat(VerticalScroll):
         save = self.query_one("#actionSaveHistory", Label)
         save.update("💾 PÅ" if enabled else "💾 AV")
         save.tooltip = (
-            "Historik sparas — klicka för att avaktivera"
+            "History is saved — click to disable"
             if enabled
-            else "Historik sparas inte — klicka för att aktivera"
+            else "History is not saved — click to enable"
         )
 
     @on(events.Click, "#actionSaveHistory")
@@ -116,9 +116,9 @@ class Channel_chat(VerticalScroll):
         save = self.query_one("#actionSaveHistory", Label)
         save.update("💾 PÅ" if enabled else "💾 AV")
         save.tooltip = (
-            "Historik sparas — klicka för att avaktivera"
+            "History is saved — click to disable"
             if enabled
-            else "Historik sparas inte — klicka för att aktivera"
+            else "History is not saved — click to enable"
         )
         self.app.notify(
             "Historik sparas" if enabled else "Historik sparas inte",
@@ -136,7 +136,7 @@ class Channel_chat(VerticalScroll):
         if store and key and store.is_favorite(KIND_CHANNEL, key):
             star = self.query_one("#actionFavorite", Label)
             star.update("[yellow]★[/yellow]")
-            star.tooltip = "Ta bort ur favoriter"
+            star.tooltip = "Remove from favorites"
 
     @on(events.Click, "#actionFavorite")
     def toggle_favorite(self) -> None:
@@ -150,7 +150,7 @@ class Channel_chat(VerticalScroll):
         now = store.toggle_favorite(KIND_CHANNEL, key)
         star = self.query_one("#actionFavorite", Label)
         star.update("[yellow]★[/yellow]" if now else "[yellow]☆[/yellow]")
-        star.tooltip = "Ta bort ur favoriter" if now else "Lägg till i favoriter"
+        star.tooltip = "Remove from favorites" if now else "Add to favorites"
         self.app.notify(
             "Tillagd i favoriter" if now else "Borttagen ur favoriter",
             timeout=3,
@@ -271,13 +271,13 @@ class Channel_chat(VerticalScroll):
             yield Label(f"Secret: ", id="header")
             if self.client.store is not None:
                 fav = Label("[yellow]☆[/yellow]", id="actionFavorite")
-                fav.tooltip = "Lägg till i favoriter"
+                fav.tooltip = "Add to favorites"
                 yield fav
                 save = Label("💾 PÅ", id="actionSaveHistory")
-                save.tooltip = "Historik sparas — klicka för att avaktivera"
+                save.tooltip = "History is saved — click to disable"
                 yield save
             delete = Label("[red]🗑️[/red]", id="actionDelete")
-            delete.tooltip = "Ta bort kanalen"
+            delete.tooltip = "Delete channel"
             yield delete
         yield Rule()
         with VerticalScroll(id="messages"):

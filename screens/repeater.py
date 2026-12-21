@@ -260,10 +260,10 @@ class RepeaterDashboard(VerticalScroll):
             )
             if self.repeater.client.store is not None:
                 fav = Label("[yellow]☆[/yellow]", id="rep_favorite")
-                fav.tooltip = "Lägg till i favoriter"
+                fav.tooltip = "Add to favorites"
                 yield fav
             delete = Label("[red]🗑️[/red]", id="rep_delete")
-            delete.tooltip = "Ta bort repeatern"
+            delete.tooltip = "Delete repeater"
             yield delete
             yield Static("", id="rep_spacer")
             yield Button("Refresh all", compact=True, id="rep_refresh_all")
@@ -284,7 +284,7 @@ class RepeaterDashboard(VerticalScroll):
         if store is not None and store.is_favorite(KIND_CONTACT, self._fav_key()):
             star = self.query_one("#rep_favorite", Label)
             star.update("[yellow]★[/yellow]")
-            star.tooltip = "Ta bort ur favoriter"
+            star.tooltip = "Remove from favorites"
 
         # No radio traffic: just shows that the console is ready and
         # which role the current login has.
@@ -305,7 +305,7 @@ class RepeaterDashboard(VerticalScroll):
         now = store.toggle_favorite(KIND_CONTACT, self._fav_key())
         star = self.query_one("#rep_favorite", Label)
         star.update("[yellow]★[/yellow]" if now else "[yellow]☆[/yellow]")
-        star.tooltip = "Ta bort ur favoriter" if now else "Lägg till i favoriter"
+        star.tooltip = "Remove from favorites" if now else "Add to favorites"
         self.app.notify(
             "Tillagd i favoriter" if now else "Borttagen ur favoriter",
             timeout=3,

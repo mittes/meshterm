@@ -95,9 +95,9 @@ class Contact_chat(VerticalScroll):
         save = self.query_one("#actionSaveHistory", Label)
         save.update("💾 PÅ" if enabled else "💾 AV")
         save.tooltip = (
-            "Historik sparas — klicka för att avaktivera"
+            "History is saved — click to disable"
             if enabled
-            else "Historik sparas inte — klicka för att aktivera"
+            else "History is not saved — click to enable"
         )
 
     @on(events.Click, "#actionSaveHistory")
@@ -110,9 +110,9 @@ class Contact_chat(VerticalScroll):
         save = self.query_one("#actionSaveHistory", Label)
         save.update("💾 PÅ" if enabled else "💾 AV")
         save.tooltip = (
-            "Historik sparas — klicka för att avaktivera"
+            "History is saved — click to disable"
             if enabled
-            else "Historik sparas inte — klicka för att aktivera"
+            else "History is not saved — click to enable"
         )
         self.app.notify(
             "Historik sparas" if enabled else "Historik sparas inte",
@@ -167,7 +167,7 @@ class Contact_chat(VerticalScroll):
         now = store.toggle_favorite(KIND_CONTACT, self.pubkey_prefix)
         star = self.query_one("#actionFavorite", Label)
         star.update("[yellow]★[/yellow]" if now else "[yellow]☆[/yellow]")
-        star.tooltip = "Ta bort ur favoriter" if now else "Lägg till i favoriter"
+        star.tooltip = "Remove from favorites" if now else "Add to favorites"
         self.app.notify(
             "Tillagd i favoriter" if now else "Borttagen ur favoriter",
             timeout=3,
@@ -256,13 +256,13 @@ class Contact_chat(VerticalScroll):
         with HorizontalGroup():
             if self.client.store is not None:
                 fav = Label("[yellow]☆[/yellow]", id="actionFavorite")
-                fav.tooltip = "Lägg till i favoriter"
+                fav.tooltip = "Add to favorites"
                 yield fav
                 save = Label("💾 PÅ", id="actionSaveHistory")
-                save.tooltip = "Historik sparas — klicka för att avaktivera"
+                save.tooltip = "History is saved — click to disable"
                 yield save
             delete = Label("[red]🗑️[/red]", id="actionDelete")
-            delete.tooltip = "Ta bort kontakten"
+            delete.tooltip = "Delete contact"
             yield delete
         with VerticalScroll(id="messages"):
             yield Label("Waiting for contact messages...", id="placeholder")
