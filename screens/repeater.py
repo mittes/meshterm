@@ -2,12 +2,16 @@ import asyncio
 import time
 
 from rich.markup import escape
-from textual import on
+from textual import on, events
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import CenterMiddle, Container, Horizontal, Vertical, VerticalScroll
 from textual.css.query import NoMatches
 from textual.widgets import Label, Input, Checkbox, Button, Rule, Static, Collapsible, RichLog,DataTable
+
+from screens.confirm_dialog import ConfirmDialog
+from interface_modules.sidebar import MeshSidebar
+from storage import KIND_CONTACT
 
 
 # Dashboard sections in display order. Each section has stable ids:
@@ -254,6 +258,13 @@ class RepeaterDashboard(VerticalScroll):
                 id="rep_title",
                 markup=True,
             )
+            if self.repeater.client.store is not None:
+                fav = Label("[yellow]☆[/yellow]", id="rep_favorite")
+                fav.tooltip = "Lägg till i favoriter"
+                yield fav
+            delete = Label("[red]🗑️[/red]", id="rep_delete")
+            delete.tooltip = "Ta bort repeatern"
+            yield delete
             yield Static("", id="rep_spacer")
             yield Button("Refresh all", compact=True, id="rep_refresh_all")
             yield Button("Logout", compact=True, id="rep_logout")
@@ -268,12 +279,82 @@ class RepeaterDashboard(VerticalScroll):
                 yield from self._compose_console()
 
     def on_mount(self):
+        # Reflect the persisted favorite state on the header star.
+        store = self.repeater.client.store
+        if store is not None and store.is_favorite(KIND_CONTACT, self._fav_key()):
+            star = self.query_one("#rep_favorite", Label)
+            star.update("[yellow]★[/yellow]")
+            star.tooltip = "Ta bort ur favoriter"
+
         # No radio traffic: just shows that the console is ready and
         # which role the current login has.
         self._console_line(
             "*",
             f"Logged in ({self.repeater.role_name}) — type a command and press Enter",
         )
+
+    def _fav_key(self):
+        """Repeaters are contacts: favorites are keyed on the pubkey prefix."""
+        return self.repeater.public_key[:12].lower()
+
+    @on(events.Click, "#rep_favorite")
+    def toggle_favorite(self) -> None:
+        store = self.repeater.client.store
+        if store is None:
+            return
+        now = store.toggle_favorite(KIND_CONTACT, self._fav_key())
+        star = self.query_one("#rep_favorite", Label)
+        star.update("[yellow]★[/yellow]" if now else "[yellow]☆[/yellow]")
+        star.tooltip = "Ta bort ur favoriter" if now else "Lägg till i favoriter"
+        self.app.notify(
+            "Tillagd i favoriter" if now else "Borttagen ur favoriter",
+            timeout=3,
+        )
+
+    @on(events.Click, "#rep_delete")
+    def delete_repeater(self) -> None:
+        """Ask for confirmation, then delete the repeater and close the tab."""
+        # push_screen_wait requires a worker context
+        self.run_worker(self._delete_repeater_flow(), exclusive=True)
+
+    async def _delete_repeater_flow(self) -> None:
+        result = await self.app.push_screen_wait(
+            ConfirmDialog(
+                f"Radera repeatern \"{self.repeater.repeater_name}\"?",
+                checkbox_label="Radera även repeaterns historik",
+            )
+        )
+        if not result or not result[0]:
+            return
+        confirmed, delete_history = result
+
+        ok = await self.repeater.client.delete_contact(self.repeater.public_key)
+        if not ok:
+            self.app.notify(
+                "Repeatern kunde inte raderas.",
+                title="Radering misslyckades",
+                timeout=5,
+            )
+            return
+
+        # Optionally wipe stored history and favorite entry, and drop the
+        # remembered login password — the repeater is gone from the book.
+        store = self.repeater.client.store
+        if store is not None:
+            key = self._fav_key()
+            if delete_history:
+                store.delete_history(KIND_CONTACT, key)
+            store.remove_favorite(KIND_CONTACT, key)
+        self.repeater.client.remembered_passwords.pop(
+            self.repeater.public_key, None
+        )
+
+        # Close this tab and refresh the sidebar list right away.
+        await self.app.action_close_tab(f"repeater_{self.repeater.public_key}")
+        try:
+            await self.app.query_one(MeshSidebar).render_contacts_and_repeaters()
+        except Exception:
+            pass  # sidebar not mounted; its timer will refresh anyway
 
     def _compose_section(self, key):
         """Builds a section (Collapsible with ⟳-button, hint and content).
@@ -491,6 +572,12 @@ class RepeaterDashboard(VerticalScroll):
         client = self.repeater.client
         neighbours = data.get("neighbours") or []
         total = data.get("neighbours_count", len(neighbours))
+
+        # Sortera på SNR, högst först; saknas SNR hamnar sist
+        neighbours.sort(
+            key=lambda n: n.get("snr") if isinstance(n.get("snr"), (int, float)) else float("-inf"),
+            reverse=True,
+        )
 
         for n in neighbours:
             key = n.get("pubkey", "")

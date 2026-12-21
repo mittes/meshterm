@@ -60,6 +60,18 @@ RepeaterDashboard {
     width: 1fr;
 }
 
+/* Favorite star next to the title (see RepeaterDashboard.compose). */
+#rep_favorite {
+    width: auto;
+    margin-right: 1;
+}
+
+/* Delete button next to the favorite star. */
+#rep_delete {
+    width: auto;
+    margin-right: 1;
+}
+
 #rep_spacer {
     width: 2;
 }

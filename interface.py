@@ -111,6 +111,9 @@ class MeshTerm(App):
 
     async def on_unmount(self):
         await self.client.disconnect(shutdown = True)
+        # Write any debounced history entries still buffered in memory.
+        if self.client.store is not None:
+            self.client.store.flush_history()
 
     async def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "Button_settings":
@@ -146,11 +149,12 @@ class MeshTerm(App):
             if not tabs.query(f"#{tab_id}"):
                 new_pane = TabPane(
                     f"{name}[@click=app.close_tab('{tab_id}')]×[/]",
-                    Channel_chat(self.client,idx,name),
+                    Channel_chat(self.client,idx),
                     id=tab_id
                 )
                 await tabs.add_pane(new_pane)
-                tabs.active = tab_id
+            # Also switch to the tab if it is already open.
+            tabs.active = tab_id
         if "contact_click" in event.button.classes:
             tabs = self.query_one(TabbedContent)
             public_key = event.button.name
@@ -165,7 +169,8 @@ class MeshTerm(App):
                     id=tab_id
                 )
                 await tabs.add_pane(new_pane)
-                tabs.active = tab_id
+            # Also switch to the tab if it is already open.
+            tabs.active = tab_id
         if "repeater_click" in event.button.classes:
             tabs = self.query_one(TabbedContent)
             public_key = event.button.name.removeprefix("repeater_")
@@ -180,7 +185,8 @@ class MeshTerm(App):
                     id=tab_id
                 )
                 await tabs.add_pane(new_pane)
-                tabs.active = tab_id
+            # Also switch to the tab if it is already open.
+            tabs.active = tab_id
 
     async def action_close_tab(self, pane_id: str) -> None:
         """Triggered when the user clicks the '×' in a tab label."""

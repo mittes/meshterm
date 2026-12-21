@@ -2,11 +2,15 @@
 import time
 from datetime import datetime
 
-from textual import on
+from textual import on, events
 from textual.app import ComposeResult
 from textual.widgets import RichLog, Label, Input, TabbedContent
-from textual.containers import VerticalScroll
+from textual.containers import VerticalScroll, HorizontalGroup
 from meshcore import EventType
+
+from screens.confirm_dialog import ConfirmDialog
+from interface_modules.sidebar import MeshSidebar
+from storage import KIND_CONTACT
 
 
 class Contact_chat(VerticalScroll):
@@ -62,6 +66,111 @@ class Contact_chat(VerticalScroll):
         self.timer = self.set_interval(
             2.0,
             self.subscribe
+        )
+
+        store = self.client.store
+        if store and store.is_favorite(KIND_CONTACT, self.pubkey_prefix):
+            self.query_one("#actionFavorite", Label).update("[yellow]★[/yellow]")
+
+        self._update_save_toggle()
+        await self._load_history()
+
+    async def _load_history(self) -> None:
+        """Mount stored messages for this contact, oldest first."""
+        store = self.client.store
+        if store is None:
+            return
+        for m in store.load_history(KIND_CONTACT, self.pubkey_prefix):
+            if m.get("dir") == "out":
+                label = Label(m.get("text", ""), classes="chat_own")
+            else:
+                label = Label(f"[b]{self.contact_name}:[/b] {m.get('text', '')}")
+            await self.mount_message(label, ts=m.get("ts"))
+
+    def _update_save_toggle(self) -> None:
+        store = self.client.store
+        if store is None:
+            return
+        enabled = store.history_enabled(KIND_CONTACT, self.pubkey_prefix)
+        save = self.query_one("#actionSaveHistory", Label)
+        save.update("💾 PÅ" if enabled else "💾 AV")
+        save.tooltip = (
+            "Historik sparas — klicka för att avaktivera"
+            if enabled
+            else "Historik sparas inte — klicka för att aktivera"
+        )
+
+    @on(events.Click, "#actionSaveHistory")
+    def toggle_save_history(self) -> None:
+        store = self.client.store
+        if store is None:
+            return
+        enabled = not store.history_enabled(KIND_CONTACT, self.pubkey_prefix)
+        store.set_history_enabled(KIND_CONTACT, self.pubkey_prefix, enabled)
+        save = self.query_one("#actionSaveHistory", Label)
+        save.update("💾 PÅ" if enabled else "💾 AV")
+        save.tooltip = (
+            "Historik sparas — klicka för att avaktivera"
+            if enabled
+            else "Historik sparas inte — klicka för att aktivera"
+        )
+        self.app.notify(
+            "Historik sparas" if enabled else "Historik sparas inte",
+            timeout=3,
+        )
+
+    @on(events.Click, "#actionDelete")
+    def delete_contact(self) -> None:
+        """Ask for confirmation, then delete the contact and close the tab."""
+        # push_screen_wait requires a worker context
+        self.run_worker(self._delete_contact_flow(), exclusive=True)
+
+    async def _delete_contact_flow(self) -> None:
+        result = await self.app.push_screen_wait(
+            ConfirmDialog(
+                f"Radera kontakten \"{self.contact_name}\"?",
+                checkbox_label="Radera även kontaktens historik",
+            )
+        )
+        if not result or not result[0]:
+            return
+        confirmed, delete_history = result
+
+        ok = await self.client.delete_contact(self.public_key)
+        self.debug(f"delete_contact({self.pubkey_prefix}): {ok}")
+        if not ok:
+            self.app.notify(
+                "Kontakten kunde inte raderas.",
+                title="Radering misslyckades",
+                timeout=5,
+            )
+            return
+
+        # Optionally wipe stored history and favorite entry for this contact.
+        store = self.client.store
+        if delete_history and store is not None:
+            store.delete_history(KIND_CONTACT, self.pubkey_prefix)
+            store.remove_favorite(KIND_CONTACT, self.pubkey_prefix)
+
+        # Close this tab and refresh the sidebar list right away.
+        await self.app.action_close_tab(self.parent.id)
+        try:
+            await self.app.query_one(MeshSidebar).render_contacts_and_repeaters()
+        except Exception:
+            pass  # sidebar not mounted; its timer will refresh anyway
+
+    @on(events.Click, "#actionFavorite")
+    def toggle_favorite(self) -> None:
+        store = self.client.store
+        if store is None:
+            return
+        now = store.toggle_favorite(KIND_CONTACT, self.pubkey_prefix)
+        star = self.query_one("#actionFavorite", Label)
+        star.update("[yellow]★[/yellow]" if now else "[yellow]☆[/yellow]")
+        star.tooltip = "Ta bort ur favoriter" if now else "Lägg till i favoriter"
+        self.app.notify(
+            "Tillagd i favoriter" if now else "Borttagen ur favoriter",
+            timeout=3,
         )
 
     async def subscribe(self):
@@ -144,6 +253,17 @@ class Contact_chat(VerticalScroll):
 
     def compose(self) -> ComposeResult:
 
+        with HorizontalGroup():
+            if self.client.store is not None:
+                fav = Label("[yellow]☆[/yellow]", id="actionFavorite")
+                fav.tooltip = "Lägg till i favoriter"
+                yield fav
+                save = Label("💾 PÅ", id="actionSaveHistory")
+                save.tooltip = "Historik sparas — klicka för att avaktivera"
+                yield save
+            delete = Label("[red]🗑️[/red]", id="actionDelete")
+            delete.tooltip = "Ta bort kontakten"
+            yield delete
         with VerticalScroll(id="messages"):
             yield Label("Waiting for contact messages...", id="placeholder")
         yield Input(placeholder="Message", id="input",classes="chatinput", compact=True)

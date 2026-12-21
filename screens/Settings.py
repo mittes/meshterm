@@ -10,6 +10,9 @@ from textual.app import ComposeResult
 from textual.widgets import Label,Input,Button,Rule,Pretty,Select,Static
 from textual.containers import VerticalScroll,Horizontal,Vertical
 
+from screens.confirm_dialog import ConfirmDialog
+from storage import channel_fingerprint, KIND_CHANNEL, KIND_CONTACT
+
 Presets = [
     ("Option A", "a"),
     ("Option B", "b"),
@@ -118,6 +121,13 @@ class Settings(VerticalScroll):
         yield Rule()
         yield Static(self._device_info_text(), id="device_info")
         yield Button("Refresh", id="refresh_device_info", classes="button", compact=True, disabled=not self.client.connected)
+        yield Label("")
+
+        yield Label("[b]Data[/b]")
+        yield Rule()
+        yield Label("Sparad historik och favoriser för kanaler och kontakter.")
+        yield Button("Städa borttagen data", id="cleanup_data", classes="button", compact=True)
+        yield Static("", id="cleanup_status")
         yield Label("")
 
     def _device_info_text(self) -> str:
@@ -296,3 +306,52 @@ class Settings(VerticalScroll):
             status.update("[green]Private key copied to clipboard[/green]")
         else:
             status.update("[red]Export not available on device[/red]")
+
+    @on(Button.Pressed, "#cleanup_data")
+    async def cleanup_data(self) -> None:
+        """Delete history/favorites for channels and contacts that no longer exist."""
+        status = self.query_one("#cleanup_status", Static)
+        store = self.client.store
+        if store is None:
+            status.update("[red]Ingen lagring konfigurerad.[/red]")
+            return
+
+        # Without a connection the channel/contact tables are empty and every
+        # stored item would look orphaned - refuse in that case.
+        if not self.client.connected:
+            status.update("[red]Koppla upp dig mot radioen först.[/red]")
+            return
+
+        valid = {KIND_CHANNEL: set(), KIND_CONTACT: set()}
+        for channel in self.client.channels.values():
+            secret = channel.get("channel_secret")
+            if secret:
+                valid[KIND_CHANNEL].add(channel_fingerprint(secret))
+        for contact in self.client.contacts.values():
+            pubkey = contact.get("public_key") or ""
+            if pubkey:
+                valid[KIND_CONTACT].add(pubkey[:12].lower())
+
+        orphans = store.find_orphans(valid)
+        if not orphans:
+            status.update("[green]Inga borttagna poster hittades.[/green]")
+            return
+
+        lines = [
+            f"  • {'kanal' if kind == KIND_CHANNEL else 'kontakt'} {key}"
+            for kind, key in orphans
+        ]
+        result = await self.app.push_screen_wait(
+            ConfirmDialog(
+                "Dessa sparade poster matchar inga kanaler/kontakter:\n\n"
+                + "\n".join(lines)
+                + "\n\nRadera dem?"
+            )
+        )
+        if not result:
+            return
+
+        for kind, key in orphans:
+            store.delete_history(kind, key)
+            store.remove_favorite(kind, key)
+        status.update(f"[green]Städade {len(orphans)} poster.[/green]")

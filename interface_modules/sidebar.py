@@ -5,6 +5,8 @@ from textual.app import ComposeResult
 from textual.containers import VerticalScroll
 from textual.widgets import Button,Input,Collapsible,RichLog
 
+from storage import KIND_CHANNEL, KIND_CONTACT, channel_fingerprint
+
 class MeshSidebar(VerticalScroll):
     """Left sidebar with a search field and collapsible channel/contact/repeater lists.
 
@@ -60,7 +62,10 @@ class MeshSidebar(VerticalScroll):
             container = self.query_one("#channel-list", VerticalScroll)
             await container.remove_children()
 
-            buttons = []
+            store = self.client.store
+            fav_channels = set(store.favorite_keys()[KIND_CHANNEL]) if store else set()
+
+            rows = []
             for channel in self.client.channels.values():
                 name = channel.get("channel_name") or "Unknown"
                 if not self._matches(name):
@@ -68,10 +73,15 @@ class MeshSidebar(VerticalScroll):
                 idx = channel.get("channel_idx")
                 unread = len(self.client.channels_messages.get(idx, []))
                 prefix = f"[red]({unread})[/red] " if unread else ""
-                buttons.append(Button(f"{prefix}{name}", name=str(idx), classes="channel_click", compact=True))
+                secret = channel.get("channel_secret") or b""
+                is_fav = bool(secret) and channel_fingerprint(secret) in fav_channels
+                star = "[yellow]★[/yellow] " if is_fav else ""
+                button = Button(f"{star}{prefix}{name}", name=str(idx), classes="channel_click", compact=True)
+                rows.append((0 if is_fav else 1, button))
 
-            if buttons:
-                await container.mount(*buttons)
+            if rows:
+                rows.sort(key=lambda row: row[0])
+                await container.mount(*[button for _, button in rows])
 
     async def render_contacts_and_repeaters(self) -> None:
         async with self._render_lock:
@@ -82,6 +92,8 @@ class MeshSidebar(VerticalScroll):
 
             contacts = []
             repeaters = []
+            store = self.client.store
+            fav_contacts = set(store.favorite_keys()[KIND_CONTACT]) if store else set()
             for contact in sorted(
                 self.client.contacts.values(),
                 key=lambda c: c.get("last_advert", 0),
@@ -91,15 +103,21 @@ class MeshSidebar(VerticalScroll):
                 if not self._matches(name):
                     continue
                 public_key = contact.get("public_key")
+                is_fav = (public_key or "")[:12].lower() in fav_contacts
+                star = "[yellow]★[/yellow] " if is_fav else ""
                 if contact.get("type") == 1:
-                    contacts.append(Button(name, name=public_key, classes="contact_click", compact=True))
+                    contacts.append((0 if is_fav else 1, Button(f"{star}{name}", name=public_key, classes="contact_click", compact=True)))
                 elif contact.get("type") == 2:
-                    repeaters.append(Button(name, name=f"repeater_{public_key}", classes="repeater_click", compact=True))
+                    # Repeaters are contacts: same favorite key, and the
+                    # list is sorted favorites-first like the other two.
+                    repeaters.append((0 if is_fav else 1, Button(f"{star}{name}", name=f"repeater_{public_key}", classes="repeater_click", compact=True)))
 
             if contacts:
-                await contacts_list.mount(*contacts)
+                contacts.sort(key=lambda row: row[0])
+                await contacts_list.mount(*[button for _, button in contacts])
             if repeaters:
-                await repeaters_list.mount(*repeaters)
+                repeaters.sort(key=lambda row: row[0])
+                await repeaters_list.mount(*[button for _, button in repeaters])
 
     async def update_contacts_and_repeaters(self) -> None:
         await self.client.load_contacts()

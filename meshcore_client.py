@@ -4,6 +4,8 @@ import time
 from meshcore import MeshCore, EventType
 from meshcore.packets import AdvType
 
+from storage import KIND_CHANNEL, KIND_CONTACT, channel_fingerprint
+
 
 class MeshCoreClient:
 
@@ -12,7 +14,8 @@ class MeshCoreClient:
         port="/dev/ttyACM0",
         retry_interval=5,
         heartbeat_interval=30,
-        heartbeat_timeout=10
+        heartbeat_timeout=10,
+        store=None,
     ):
         self.port = port
         self.retry_interval = retry_interval
@@ -41,6 +44,9 @@ class MeshCoreClient:
         # In-memory-only repeater passwords (never written to disk),
         # key: repeater's public key -> value: password
         self.remembered_passwords = {}
+
+        # Persistence layer (favorites, message history); None when unused
+        self.store = store
 
         # Serializes CLI commands toward repeaters: the protocols have no
         # request-id, so at most one command may be "in flight" at a time
@@ -199,6 +205,26 @@ class MeshCoreClient:
 
         self.channels_messages[idx].append(msg)
 
+        # Persist to history (only when the channel secret is known, so we
+        # can key the file by fingerprint instead of channel index).
+        if self.store is not None:
+            channel = self.channels.get(idx) or {}
+            secret = channel.get("channel_secret")
+            if secret:
+                fp = channel_fingerprint(secret)
+                if self.store.history_enabled(KIND_CHANNEL, fp):
+                    self.store.append_history(
+                        KIND_CHANNEL,
+                        fp,
+                        [
+                            {
+                                "ts": msg.get("sender_timestamp"),
+                                "dir": "in",
+                                "text": msg.get("text", ""),
+                            }
+                        ],
+                    )
+
     async def handle_contact_message(self, event):
         msg = event.payload
 
@@ -213,6 +239,19 @@ class MeshCoreClient:
             self.contacts_messages[prefix] = []
 
         self.contacts_messages[prefix].append(msg)
+
+        if self.store is not None and self.store.history_enabled(KIND_CONTACT, prefix):
+            self.store.append_history(
+                KIND_CONTACT,
+                prefix,
+                [
+                    {
+                        "ts": msg.get("timestamp"),
+                        "dir": "in",
+                        "text": msg.get("text", ""),
+                    }
+                ],
+            )
 
     def pop_channel_messages(self, idx):
         return self.channels_messages.pop(idx, [])
@@ -286,7 +325,9 @@ class MeshCoreClient:
                 if res.type == EventType.ERROR:
                     break
                 if res.payload.get("channel_name") == "":
-                    break
+                    # Empty slot (e.g. a deleted channel): keep scanning,
+                    # later slots may still be in use.
+                    continue
 
                 self.channels[idx] = res.payload
 
@@ -335,15 +376,47 @@ class MeshCoreClient:
 
         if result.type == EventType.ERROR:
             return False
-        else:
-            return True
+
+        if self.store is not None:
+            channel = self.channels.get(channel_idx) or {}
+            secret = channel.get("channel_secret")
+            if secret:
+                fp = channel_fingerprint(secret)
+                if self.store.history_enabled(KIND_CHANNEL, fp):
+                    self.store.append_history(
+                        KIND_CHANNEL,
+                        fp,
+                        [
+                            {
+                                "ts": int(time.time()),
+                                "dir": "out",
+                                "text": message,
+                            }
+                        ],
+                    )
+        return True
+
     async def send_message_contact(self,public_key,message):
         result = await self.mc.commands.send_msg(public_key,message)
 
         if result.type == EventType.ERROR:
             return False
-        else:
-            return True
+
+        if self.store is not None:
+            prefix = (public_key or "")[:12].lower()
+            if self.store.history_enabled(KIND_CONTACT, prefix):
+                self.store.append_history(
+                    KIND_CONTACT,
+                    prefix,
+                    [
+                        {
+                            "ts": int(time.time()),
+                            "dir": "out",
+                            "text": message,
+                        }
+                    ],
+                )
+        return True
 
     async def add_channel(self, idx, name, secret):
         """Write a channel to the device via set_channel (CMD 0x20).
@@ -362,6 +435,39 @@ class MeshCoreClient:
             return False
 
         await self.load_channels()
+        return True
+
+    async def delete_channel(self, idx):
+        """Delete a channel from the device.
+
+        The companion protocol has no dedicated delete command: the
+        firmware treats a channel with an empty name as deleted — the
+        same convention load_channels uses to detect free slots
+        (channel_name == ""). The secret is irrelevant in that case,
+        zero bytes are sent explicitly to skip the library's
+        auto-hash.
+
+        Channel 0 is the firmware's built-in Public channel and cannot
+        be deleted; the call is refused there.
+        """
+        if idx == 0:
+            return False
+
+        if self.mc is None or not self.connected:
+            return False
+
+        try:
+            res = await self.mc.commands.set_channel(idx, "", b"\x00" * 16)
+            if res.type == EventType.ERROR:
+                return False
+        except Exception:
+            return False
+
+        # Drop the slot from the in-memory state as well; a full
+        # load_channels() would stop at the now-empty slot and leave
+        # the stale entry behind.
+        self.channels.pop(idx, None)
+        self.channels_messages.pop(idx, None)
         return True
 
     async def add_contact(self, public_key_hex, name, contact_type=1):
@@ -401,6 +507,41 @@ class MeshCoreClient:
         except Exception:
             return False
 
+        await self.load_contacts()
+        return True
+
+    async def delete_contact(self, public_key_hex):
+        """Delete a contact (or repeater) from the device contact book.
+
+        ``public_key_hex`` is the full 32-byte key in hex. The firmware
+        command needs the full key, so the contact is looked up in the
+        in-memory book by its 12-char prefix. Repeaters are contacts
+        too, so the same call removes them.
+        """
+        if self.mc is None or not self.connected:
+            return False
+
+        prefix = public_key_hex[:12].lower()
+        contact = None
+        for c in self.contacts.values():
+            if (c.get("public_key") or "")[:12].lower() == prefix:
+                contact = c
+                break
+        if contact is None:
+            return False
+
+        try:
+            res = await self.mc.commands.remove_contact(
+                bytes.fromhex(contact.get("public_key"))
+            )
+            if res.type == EventType.ERROR:
+                return False
+        except Exception:
+            return False
+
+        # Drop buffered messages for the contact and reload the book so
+        # the device stays the source of truth.
+        self.contacts_messages.pop(prefix, None)
         await self.load_contacts()
         return True
 
