@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 DEFAULT_DATA_DIR = "~/.local/share/meshterm"
+DEFAULT_PORT = "/dev/ttyACM0"
 CONFIG_FILENAME = "config.json"
 
 # Maximum number of messages kept per conversation.
@@ -67,7 +68,7 @@ def _write_json(path: Path, data) -> None:
 def load_config(config_path: str | Path | None = None) -> dict:
     """Read config.json (project root by default), creating it with defaults."""
     path = Path(config_path) if config_path else Path(__file__).parent / CONFIG_FILENAME
-    default = {"data_dir": DEFAULT_DATA_DIR}
+    default = {"data_dir": DEFAULT_DATA_DIR, "port": DEFAULT_PORT}
 
     if not path.exists():
         try:
@@ -84,7 +85,7 @@ def load_config(config_path: str | Path | None = None) -> dict:
 
     if not isinstance(data, dict) or not data.get("data_dir"):
         return dict(default)
-    return data
+    return {**default, **data}
 
 
 class Store:
