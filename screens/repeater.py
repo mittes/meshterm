@@ -307,7 +307,7 @@ class RepeaterDashboard(VerticalScroll):
         star.update("[yellow]★[/yellow]" if now else "[yellow]☆[/yellow]")
         star.tooltip = "Remove from favorites" if now else "Add to favorites"
         self.app.notify(
-            "Tillagd i favoriter" if now else "Borttagen ur favoriter",
+            "Added to favorites" if now else "Removed from favorites",
             timeout=3,
         )
 
@@ -321,7 +321,7 @@ class RepeaterDashboard(VerticalScroll):
         result = await self.app.push_screen_wait(
             ConfirmDialog(
                 f"Radera repeatern \"{self.repeater.repeater_name}\"?",
-                checkbox_label="Radera även repeaterns historik",
+                checkbox_label="Also delete repeater history",
             )
         )
         if not result or not result[0]:
@@ -331,8 +331,8 @@ class RepeaterDashboard(VerticalScroll):
         ok = await self.repeater.client.delete_contact(self.repeater.public_key)
         if not ok:
             self.app.notify(
-                "Repeatern kunde inte raderas.",
-                title="Radering misslyckades",
+                "The repeater could not be deleted.",
+                title="Deletion failed",
                 timeout=5,
             )
             return

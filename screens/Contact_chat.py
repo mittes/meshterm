@@ -115,7 +115,7 @@ class Contact_chat(VerticalScroll):
             else "History is not saved — click to enable"
         )
         self.app.notify(
-            "Historik sparas" if enabled else "Historik sparas inte",
+            "History is saved" if enabled else "History is not saved",
             timeout=3,
         )
 
@@ -129,7 +129,7 @@ class Contact_chat(VerticalScroll):
         result = await self.app.push_screen_wait(
             ConfirmDialog(
                 f"Radera kontakten \"{self.contact_name}\"?",
-                checkbox_label="Radera även kontaktens historik",
+                checkbox_label="Also delete contact history",
             )
         )
         if not result or not result[0]:
@@ -140,8 +140,8 @@ class Contact_chat(VerticalScroll):
         self.debug(f"delete_contact({self.pubkey_prefix}): {ok}")
         if not ok:
             self.app.notify(
-                "Kontakten kunde inte raderas.",
-                title="Radering misslyckades",
+                "The contact could not be deleted.",
+                title="Deletion failed",
                 timeout=5,
             )
             return
@@ -169,7 +169,7 @@ class Contact_chat(VerticalScroll):
         star.update("[yellow]★[/yellow]" if now else "[yellow]☆[/yellow]")
         star.tooltip = "Remove from favorites" if now else "Add to favorites"
         self.app.notify(
-            "Tillagd i favoriter" if now else "Borttagen ur favoriter",
+            "Added to favorites" if now else "Removed from favorites",
             timeout=3,
         )
 

@@ -109,7 +109,7 @@ class Channel_chat(VerticalScroll):
         store = self.client.store
         key = self._fav_key()
         if store is None or key is None:
-            self.app.notify("Kanalsekreten är inte hämtad ännu.", timeout=3)
+            self.app.notify("Channel secret is not fetched yet.", timeout=3)
             return
         enabled = not store.history_enabled(KIND_CHANNEL, key)
         store.set_history_enabled(KIND_CHANNEL, key, enabled)
@@ -121,7 +121,7 @@ class Channel_chat(VerticalScroll):
             else "History is not saved — click to enable"
         )
         self.app.notify(
-            "Historik sparas" if enabled else "Historik sparas inte",
+            "History is saved" if enabled else "History is not saved",
             timeout=3,
         )
 
@@ -145,14 +145,14 @@ class Channel_chat(VerticalScroll):
             return
         key = self._fav_key()
         if key is None:
-            self.app.notify("Kanalsekreten är inte hämtad ännu.", timeout=3)
+            self.app.notify("Channel secret is not fetched yet.", timeout=3)
             return
         now = store.toggle_favorite(KIND_CHANNEL, key)
         star = self.query_one("#actionFavorite", Label)
         star.update("[yellow]★[/yellow]" if now else "[yellow]☆[/yellow]")
         star.tooltip = "Remove from favorites" if now else "Add to favorites"
         self.app.notify(
-            "Tillagd i favoriter" if now else "Borttagen ur favoriter",
+            "Added to favorites" if now else "Removed from favorites",
             timeout=3,
         )
 
@@ -217,8 +217,8 @@ class Channel_chat(VerticalScroll):
         # Channel 0 is the firmware's Public channel; deletion is blocked.
         if self.channel_idx == 0:
             self.app.notify(
-                "Public-kanalen kan inte raderas.",
-                title="Radering nekad",
+                "The Public channel cannot be deleted.",
+                title="Deletion denied",
                 timeout=5,
             )
             return
@@ -227,7 +227,7 @@ class Channel_chat(VerticalScroll):
         result = await self.app.push_screen_wait(
             ConfirmDialog(
                 f"Radera kanalen \"{name}\"?",
-                checkbox_label="Radera även kanalens historik",
+                checkbox_label="Also delete channel history",
             )
         )
         if not result or not result[0]:
