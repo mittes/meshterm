@@ -1,6 +1,7 @@
 
 import asyncio
 import time
+from hashlib import sha256
 from meshcore import MeshCore, EventType
 from meshcore.packets import AdvType
 
@@ -60,6 +61,27 @@ class MeshCoreClient:
         self._ack_futures = {}   # code -> asyncio.Future
         self._ack_early = {}     # code -> (event, received_at) for early ACKs
 
+        # Echo tracking for channel (flood) messages: the radio gives no
+        # repeat info on send, but every repeater echo we overhear arrives
+        # as RX_LOG_DATA with the same msg_hash the firmware computes from
+        # (sender_timestamp, text). We send with our own timestamp so we
+        # can compute that hash up front and count the echoes.
+        # msg_hash -> {"chan": idx, "ts": int, "count": int, "deadline": float}
+        self._echo_trackers = {}
+        self._echo_deadline_s = 120   # stop counting this long after send
+        self._echo_max_trackers = 50
+        # Listeners: (channel_idx, msg_hash, count) -> None. A list because
+        # several channel tabs may be open at the same time.
+        self._echo_listeners = []
+
+    def add_echo_listener(self, listener):
+        if listener not in self._echo_listeners:
+            self._echo_listeners.append(listener)
+
+    def remove_echo_listener(self, listener):
+        if listener in self._echo_listeners:
+            self._echo_listeners.remove(listener)
+
     def notify(self, status, message):
         if self.on_status:
             self.on_status(status, message)
@@ -104,6 +126,16 @@ class MeshCoreClient:
                         EventType.ACK,
                         self.handle_ack_event
                     )
+
+                    self.mc.subscribe(
+                        EventType.RX_LOG_DATA,
+                        self.handle_rx_log_event
+                    )
+
+                    # Needed so RX_LOG_DATA carries decrypted channel
+                    # messages (message/msg_hash/sender_timestamp), which
+                    # the echo counter matches against.
+                    self.mc.set_decrypt_channel_logs(True)
 
                     await self.mc.start_auto_message_fetching()
 
@@ -384,10 +416,17 @@ class MeshCoreClient:
         return name if name else "Unknown"
 
     async def send_message_channel(self,channel_idx,message):
-        result = await self.mc.commands.send_chan_msg(channel_idx,message)
+        # Send with our own timestamp so the echo counter can compute the
+        # same msg_hash the firmware uses on repeater echoes.
+        ts = int(time.time())
+        result = await self.mc.commands.send_chan_msg(
+            channel_idx, message, timestamp=ts
+        )
 
         if result.type == EventType.ERROR:
             return False
+
+        self._register_echo_tracker(channel_idx, ts, message)
 
         if self.store is not None:
             channel = self.channels.get(channel_idx) or {}
@@ -400,13 +439,63 @@ class MeshCoreClient:
                         fp,
                         [
                             {
-                                "ts": int(time.time()),
+                                "ts": ts,
                                 "dir": "out",
                                 "text": message,
                             }
                         ],
                     )
-        return True
+        return self._echo_msg_hash(ts, message)
+
+    @staticmethod
+    def _echo_msg_hash(ts, message):
+        """Firmware's channel-message hash: SHA256(timestamp_le + text)[:4],
+        little-endian — same as meshcore_parser's msg_hash for RX_LOG_DATA."""
+        digest = sha256(ts.to_bytes(4, "little") + message.encode("utf-8")).digest()
+        return int.from_bytes(digest[:4], "little")
+
+    def _register_echo_tracker(self, channel_idx, ts, message):
+        msg_hash = self._echo_msg_hash(ts, message)
+        now = time.time()
+        # Keep the buffer small and fresh, dropping the oldest entries.
+        self._echo_trackers = {
+            h: t for h, t in self._echo_trackers.items()
+            if now < t["deadline"]
+        }
+        self._echo_trackers[msg_hash] = {
+            "chan": channel_idx,
+            "ts": ts,
+            "count": 0,
+            "deadline": now + self._echo_deadline_s,
+        }
+        while len(self._echo_trackers) > self._echo_max_trackers:
+            self._echo_trackers.pop(next(iter(self._echo_trackers)))
+        return msg_hash
+
+    def handle_rx_log_event(self, event):
+        """Count repeater echoes of our own outgoing channel messages.
+
+        RX_LOG_DATA fires for every overheard raw packet; only decrypted
+        channel messages (payload_type 0x05 with channel secrets known)
+        carry a msg_hash, so that is the cheap filter.
+        """
+        log_data = event.payload
+        if not isinstance(log_data, dict):
+            return
+        msg_hash = log_data.get("msg_hash")
+        if msg_hash is None:
+            return
+
+        tracker = self._echo_trackers.get(msg_hash)
+        if tracker is None:
+            return
+        if time.time() >= tracker["deadline"]:
+            del self._echo_trackers[msg_hash]
+            return
+
+        tracker["count"] += 1
+        for listener in list(self._echo_listeners):
+            listener(tracker["chan"], msg_hash, tracker["count"])
 
     def handle_ack_event(self, event):
         """Route an incoming ACK to the waiter registered for its code.

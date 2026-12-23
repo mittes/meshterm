@@ -6,7 +6,8 @@ from datetime import datetime
 from textual import on, events
 from textual.app import ComposeResult
 from textual.widgets import RichLog, Label, Input, TabbedContent,Rule
-from textual.containers import VerticalScroll, HorizontalGroup
+from textual.containers import VerticalScroll, HorizontalGroup, Horizontal
+from textual.css.query import NoMatches
 from meshcore import EventType
 
 from screens.confirm_dialog import ConfirmDialog
@@ -29,6 +30,11 @@ class Channel_chat(VerticalScroll):
         self.unread_count = 0
         self.timer = None
         self._last_ts = None  # timestamp of the last mounted message
+        # Echo counting: msg_hash -> counter label id, for own messages
+        # whose repeater echoes we are still tracking.
+        self._echo_labels = {}
+        self._echo_seq = 0
+        self._echo_listener = None
 
     def debug(self, message):
         log = self.app.query_one("#debug_log", RichLog)
@@ -59,7 +65,51 @@ class Channel_chat(VerticalScroll):
         messages.mount(label)
         messages.scroll_end(animate=False)
 
+    async def _mount_own_with_echo(self, text, msg_hash):
+        """Mount an own message as a row with a live repeater-echo counter.
+
+        The row is [text][⟳ N]; the counter stays hidden until the first
+        echo is heard. msg_hash identifies the message in the client's
+        echo trackers (None when the send failed or tracking is off).
+        """
+        row = Horizontal(classes="chat_own_row")
+        await self.mount_message(row, ts=time.time())
+
+        # Children can only be mounted once the row is in the DOM.
+        row.mount(Label(f"{text} ✓", classes="chat_own_text"))
+
+        if msg_hash is not None:
+            self._echo_seq += 1
+            echo_id = f"echo_count_{self._echo_seq}"
+            echo = Label("⟳ 0", id=echo_id, classes="chat_echo")
+            echo.styles.display = "none"
+            row.mount(echo)
+            self._echo_labels[msg_hash] = echo_id
+
+    def _echo_update(self, channel_idx, msg_hash, count):
+        """Client callback: a repeater echo of one of our messages arrived."""
+        if channel_idx != self.channel_idx:
+            return
+        echo_id = self._echo_labels.get(msg_hash)
+        if echo_id is None:
+            return
+        try:
+            echo = self.query_one(f"#{echo_id}", Label)
+        except NoMatches:
+            del self._echo_labels[msg_hash]
+            return
+        echo.styles.display = "block"
+        echo.update(f"⟳ {count}")
+        echo.tooltip = (
+            f"{count} repeater echo heard" if count == 1
+            else f"{count} repeater echoes heard"
+        )
+
     async def on_mount(self):
+        # Count repeater echoes of our own channel messages.
+        self._echo_listener = self._echo_update
+        self.client.add_echo_listener(self._echo_listener)
+
         # Wait until MeshCore is connected
         self.timer = self.set_interval(
             2.0,
@@ -254,16 +304,20 @@ class Channel_chat(VerticalScroll):
     @on(Input.Submitted, "#input")
     async def send_message(self, event: Input.Submitted) -> None:
 
-        result = await self.client.send_message_channel(self.channel_idx,event.value)
+        # Returns the msg_hash for echo tracking, or False on send error.
+        result = await self.client.send_message_channel(self.channel_idx, event.value)
 
-        send_status = "✓" if result else "⊘"
         input = self.query_one("#input",Input)
-        input.value = ""  
+        input.value = ""
 
-        await self.mount_message(
-            Label(f"{event.value} {send_status}",classes="chat_own"),
-            ts=time.time(),  # own messages have no sender_timestamp
-        )
+        if result is False:
+            await self.mount_message(
+                Label(f"{event.value} ⊘", classes="chat_own"),
+                ts=time.time(),  # own messages have no sender_timestamp
+            )
+            return
+
+        await self._mount_own_with_echo(event.value, result)
 
     def compose(self) -> ComposeResult:
 
@@ -303,6 +357,10 @@ class Channel_chat(VerticalScroll):
         if self.client.mc is not None and self.subscription is not None:
             self.client.mc.unsubscribe(self.subscription)
             self.subscription = None
+
+        if self._echo_listener is not None:
+            self.client.remove_echo_listener(self._echo_listener)
+            self._echo_listener = None
 
         if self.timer is not None:
             self.timer.stop()

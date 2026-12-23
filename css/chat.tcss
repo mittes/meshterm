@@ -40,6 +40,14 @@
     margin: 0 0 0 1;
 }
 
+/* Repeater echo counter on own channel messages: ⟳ N */
+#messages .chat_echo {
+    width: auto;
+    padding: 0 1;
+    margin: 0 0 0 1;
+    color: $text-disabled;
+}
+
 #messages .chat_ts {
     width: 100%;
     text-align: center;
