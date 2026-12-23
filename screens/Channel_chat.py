@@ -97,7 +97,7 @@ class Channel_chat(VerticalScroll):
             return
         enabled = store.history_enabled(KIND_CHANNEL, key)
         save = self.query_one("#actionSaveHistory", Label)
-        save.update("💾 PÅ" if enabled else "💾 AV")
+        save.update("💾 ON" if enabled else "💾 OFF")
         save.tooltip = (
             "History is saved — click to disable"
             if enabled
@@ -114,7 +114,7 @@ class Channel_chat(VerticalScroll):
         enabled = not store.history_enabled(KIND_CHANNEL, key)
         store.set_history_enabled(KIND_CHANNEL, key, enabled)
         save = self.query_one("#actionSaveHistory", Label)
-        save.update("💾 PÅ" if enabled else "💾 AV")
+        save.update("💾 ON" if enabled else "💾 OFF")
         save.tooltip = (
             "History is saved — click to disable"
             if enabled
@@ -226,7 +226,7 @@ class Channel_chat(VerticalScroll):
         name = self.channel_info.get("channel_name", "")
         result = await self.app.push_screen_wait(
             ConfirmDialog(
-                f"Radera kanalen \"{name}\"?",
+                f"Delete channel \"{name}\"?",
                 checkbox_label="Also delete channel history",
             )
         )
@@ -273,7 +273,7 @@ class Channel_chat(VerticalScroll):
                 fav = Label("[yellow]☆[/yellow]", id="actionFavorite")
                 fav.tooltip = "Add to favorites"
                 yield fav
-                save = Label("💾 PÅ", id="actionSaveHistory")
+                save = Label("💾 ON", id="actionSaveHistory")
                 save.tooltip = "History is saved — click to disable"
                 yield save
             delete = Label("[red]🗑️[/red]", id="actionDelete")

@@ -320,7 +320,7 @@ class RepeaterDashboard(VerticalScroll):
     async def _delete_repeater_flow(self) -> None:
         result = await self.app.push_screen_wait(
             ConfirmDialog(
-                f"Radera repeatern \"{self.repeater.repeater_name}\"?",
+                f"Delete repeater \"{self.repeater.repeater_name}\"?",
                 checkbox_label="Also delete repeater history",
             )
         )

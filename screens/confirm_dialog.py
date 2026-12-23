@@ -18,7 +18,7 @@ class ConfirmDialog(ModalScreen):
     def __init__(
         self,
         message: str,
-        confirm_label: str = "Bekräfta",
+        confirm_label: str = "Confirm",
         checkbox_label: str | None = None,
         **kwargs,
     ):
@@ -34,7 +34,7 @@ class ConfirmDialog(ModalScreen):
                 yield Checkbox(self.checkbox_label, id="confirm-checkbox")
             with Horizontal(id="confirm-buttons"):
                 yield Button(self.confirm_label, id="confirm", variant="error", compact=True)
-                yield Button("Avbryt", id="cancel", compact=True)
+                yield Button("Cancel", id="cancel", compact=True)
 
     @on(Button.Pressed, "#confirm")
     def on_confirm(self) -> None:

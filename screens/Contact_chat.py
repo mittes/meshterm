@@ -93,7 +93,7 @@ class Contact_chat(VerticalScroll):
             return
         enabled = store.history_enabled(KIND_CONTACT, self.pubkey_prefix)
         save = self.query_one("#actionSaveHistory", Label)
-        save.update("💾 PÅ" if enabled else "💾 AV")
+        save.update("💾 ON" if enabled else "💾 OFF")
         save.tooltip = (
             "History is saved — click to disable"
             if enabled
@@ -108,7 +108,7 @@ class Contact_chat(VerticalScroll):
         enabled = not store.history_enabled(KIND_CONTACT, self.pubkey_prefix)
         store.set_history_enabled(KIND_CONTACT, self.pubkey_prefix, enabled)
         save = self.query_one("#actionSaveHistory", Label)
-        save.update("💾 PÅ" if enabled else "💾 AV")
+        save.update("💾 ON" if enabled else "💾 OFF")
         save.tooltip = (
             "History is saved — click to disable"
             if enabled
@@ -128,7 +128,7 @@ class Contact_chat(VerticalScroll):
     async def _delete_contact_flow(self) -> None:
         result = await self.app.push_screen_wait(
             ConfirmDialog(
-                f"Radera kontakten \"{self.contact_name}\"?",
+                f"Delete contact \"{self.contact_name}\"?",
                 checkbox_label="Also delete contact history",
             )
         )
@@ -258,7 +258,7 @@ class Contact_chat(VerticalScroll):
                 fav = Label("[yellow]☆[/yellow]", id="actionFavorite")
                 fav.tooltip = "Add to favorites"
                 yield fav
-                save = Label("💾 PÅ", id="actionSaveHistory")
+                save = Label("💾 ON", id="actionSaveHistory")
                 save.tooltip = "History is saved — click to disable"
                 yield save
             delete = Label("[red]🗑️[/red]", id="actionDelete")

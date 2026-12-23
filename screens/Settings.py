@@ -125,8 +125,8 @@ class Settings(VerticalScroll):
 
         yield Label("[b]Data[/b]")
         yield Rule()
-        yield Label("Sparad historik och favoriser för kanaler och kontakter.")
-        yield Button("Städa borttagen data", id="cleanup_data", classes="button", compact=True)
+        yield Label("Saved history and favorites for channels and contacts.")
+        yield Button("Clean up orphaned data", id="cleanup_data", classes="button", compact=True)
         yield Static("", id="cleanup_status")
         yield Label("")
 
@@ -319,7 +319,7 @@ class Settings(VerticalScroll):
         # Without a connection the channel/contact tables are empty and every
         # stored item would look orphaned - refuse in that case.
         if not self.client.connected:
-            status.update("[red]Koppla upp dig mot radioen först.[/red]")
+            status.update("[red]Connect to the radio first.[/red]")
             return
 
         valid = {KIND_CHANNEL: set(), KIND_CONTACT: set()}
@@ -334,18 +334,18 @@ class Settings(VerticalScroll):
 
         orphans = store.find_orphans(valid)
         if not orphans:
-            status.update("[green]Inga borttagna poster hittades.[/green]")
+            status.update("[green]No removed entries found.[/green]")
             return
 
         lines = [
-            f"  • {'kanal' if kind == KIND_CHANNEL else 'kontakt'} {key}"
+            f"  • {'channel' if kind == KIND_CHANNEL else 'contact'} {key}"
             for kind, key in orphans
         ]
         result = await self.app.push_screen_wait(
             ConfirmDialog(
-                "Dessa sparade poster matchar inga kanaler/kontakter:\n\n"
+                "These saved entries do not match any channels/contacts:\n\n"
                 + "\n".join(lines)
-                + "\n\nRadera dem?"
+                + "\n\nDelete them?"
             )
         )
         if not result:
@@ -354,4 +354,4 @@ class Settings(VerticalScroll):
         for kind, key in orphans:
             store.delete_history(kind, key)
             store.remove_favorite(kind, key)
-        status.update(f"[green]Städade {len(orphans)} poster.[/green]")
+        status.update(f"[green]Cleaned up {len(orphans)} entries.[/green]")
