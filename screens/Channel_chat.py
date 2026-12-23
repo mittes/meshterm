@@ -68,7 +68,7 @@ class Channel_chat(VerticalScroll):
     async def _mount_own_with_echo(self, text, msg_hash):
         """Mount an own message as a row with a live repeater-echo counter.
 
-        The row is [text][⟳ N]; the counter stays hidden until the first
+        The row is [text][⟳(N)]; the counter stays hidden until the first
         echo is heard. msg_hash identifies the message in the client's
         echo trackers (None when the send failed or tracking is off).
         """
@@ -81,7 +81,7 @@ class Channel_chat(VerticalScroll):
         if msg_hash is not None:
             self._echo_seq += 1
             echo_id = f"echo_count_{self._echo_seq}"
-            echo = Label("⟳ 0", id=echo_id, classes="chat_echo")
+            echo = Label("⟳(0)", id=echo_id, classes="chat_echo")
             echo.styles.display = "none"
             row.mount(echo)
             self._echo_labels[msg_hash] = echo_id
@@ -99,7 +99,7 @@ class Channel_chat(VerticalScroll):
             del self._echo_labels[msg_hash]
             return
         echo.styles.display = "block"
-        echo.update(f"⟳ {count}")
+        echo.update(f"⟳({count})")
         echo.tooltip = (
             f"{count} repeater echo heard" if count == 1
             else f"{count} repeater echoes heard"
