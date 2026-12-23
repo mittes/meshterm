@@ -1,5 +1,5 @@
 #screens
-from textual import on
+from textual import events, on
 from textual.css.query import NoMatches
 
 from meshcore_client import MeshCoreClient
@@ -22,13 +22,18 @@ from textual.widgets import RichLog,Input, Button, Static, Collapsible, Label, T
 class MeshHeader(Horizontal):
 
     def compose(self) -> ComposeResult:
-        yield Static(" ✆ MeshTerm", classes="title")
+        yield Static(" ✆ MeshTerm", id="title", classes="title")
         yield Static(
             "[red]⬤[/red] Radio not connected",
             id="status",
             classes="status"
         )
         yield Button("Settings", id="Button_settings", classes="button", compact=True)
+
+    @on(events.Click, "#title")
+    def title_clicked(self) -> None:
+        # Clicking the app title opens the command palette (same as ctrl+p).
+        self.app.action_command_palette()
 
 
 class MeshMain(Vertical):

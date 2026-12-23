@@ -8,13 +8,19 @@ MeshHeader {
 }
 
 .title {
-    width: auto;
+    width: 1fr;
     text-style: bold;
+    /* Clicking the title opens the command palette. */
+    pointer: pointer;
 }
 
 .status {
-    width: 1fr;
+    width: 30;
     text-align: right;
+}
+
+#Button_settings{
+    
 }
 
 MeshMain {
