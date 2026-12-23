@@ -46,6 +46,9 @@ class MeshSidebar(VerticalScroll):
         self.set_timer(2.0, self.render_channels)
         self.set_timer(2.0, self.update_contacts_and_repeaters)
         self.set_interval(3.0, self.render_channels)
+        # Re-render contacts too: unread badges change when messages arrive,
+        # not just when adverts update the contact book.
+        self.set_interval(3.0, self.render_contacts_and_repeaters)
         self.set_interval(30.0, self.update_contacts_and_repeaters)
 
     @on(Input.Changed, "#search")
@@ -103,10 +106,13 @@ class MeshSidebar(VerticalScroll):
                 if not self._matches(name):
                     continue
                 public_key = contact.get("public_key")
-                is_fav = (public_key or "")[:12].lower() in fav_contacts
+                prefix = (public_key or "")[:12].lower()
+                unread = len(self.client.contacts_messages.get(prefix, []))
+                unread_prefix = f"[red]({unread})[/red] " if unread else ""
+                is_fav = prefix in fav_contacts
                 star = "[yellow]★[/yellow] " if is_fav else ""
                 if contact.get("type") == 1:
-                    contacts.append((0 if is_fav else 1, Button(f"{star}{name}", name=public_key, classes="contact_click", compact=True)))
+                    contacts.append((0 if is_fav else 1, Button(f"{star}{unread_prefix}{name}", name=public_key, classes="contact_click", compact=True)))
                 elif contact.get("type") == 2:
                     # Repeaters are contacts: same favorite key, and the
                     # list is sorted favorites-first like the other two.
