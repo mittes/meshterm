@@ -1,11 +1,13 @@
 
+import asyncio
 import time
 from datetime import datetime
 
 from textual import on, events
 from textual.app import ComposeResult
-from textual.widgets import RichLog, Label, Input, TabbedContent
-from textual.containers import VerticalScroll, HorizontalGroup
+from textual.containers import VerticalScroll, HorizontalGroup, Horizontal
+from textual.css.query import NoMatches
+from textual.widgets import RichLog, Label, Input, TabbedContent, Rule, Button
 from meshcore import EventType
 
 from screens.confirm_dialog import ConfirmDialog
@@ -29,6 +31,10 @@ class Contact_chat(VerticalScroll):
         self.unread_count = 0
         self.timer = None
         self._last_ts = None  # timestamp of the last mounted message
+        # ACK tracking: code -> (task, status_id, button_id)
+        self._ack_tasks = {}
+        self._ack_seq = 0
+        self._resend_texts = {}  # button id -> message text for resending
 
     def debug(self, message):
         log = self.app.query_one("#debug_log", RichLog)
@@ -58,6 +64,62 @@ class Contact_chat(VerticalScroll):
 
         messages.mount(label)
         messages.scroll_end(animate=False)
+
+    async def _mount_own_with_ack(self, text, code, suggested_timeout_ms):
+        """Mount an own message as a row with a live ACK status indicator.
+
+        The row is [text][status][↻]; the resend button stays hidden until
+        the ACK times out. code is the expected_ack hex from the radio.
+        """
+        self._ack_seq += 1
+        status_id = f"ack_status_{self._ack_seq}"
+        button_id = f"ack_resend_{self._ack_seq}"
+
+        row = Horizontal(classes="chat_own_row")
+        await self.mount_message(row, ts=time.time())
+
+        # Children can only be mounted once the row is in the DOM.
+        row.mount(Label(text, classes="chat_own_text"))
+        row.mount(Label("⋯", id=status_id, classes="chat_status chat_status_pending"))
+        resend = Button("↻", id=button_id, classes="chat_resend")
+        resend.tooltip = "Resend"
+        resend.styles.display = "none"
+        row.mount(resend)
+
+        self._resend_texts[button_id] = text
+        task = asyncio.create_task(
+            self._ack_worker(code, status_id, button_id, suggested_timeout_ms)
+        )
+        self._ack_tasks[code] = (task, status_id, button_id)
+
+    async def _ack_worker(self, code, status_id, button_id, suggested_timeout_ms):
+        """Wait for the ACK for code and update the row's status indicator."""
+        timeout = max(suggested_timeout_ms / 1000 * 1.2, 3.0)
+        event = await self.client.wait_for_ack(code, timeout)
+
+        # Tab was closed while waiting: nothing to update.
+        if code not in self._ack_tasks:
+            return
+
+        try:
+            status = self.query_one(f"#{status_id}", Label)
+        except NoMatches:
+            return
+
+        status.remove_class("chat_status_pending")
+        if event is not None:
+            status.update("✓")
+            status.add_class("chat_status_ok")
+            trip = (event.payload or {}).get("trip_time")
+            status.tooltip = f"Delivered in {trip} ms" if trip is not None else "Delivered"
+        else:
+            status.update("✗")
+            status.add_class("chat_status_failed")
+            status.tooltip = "Not delivered"
+            try:
+                self.query_one(f"#{button_id}", Button).styles.display = "block"
+            except NoMatches:
+                pass
 
     async def on_mount(self):
         self.debug("Contact chat started")
@@ -93,7 +155,7 @@ class Contact_chat(VerticalScroll):
             return
         enabled = store.history_enabled(KIND_CONTACT, self.pubkey_prefix)
         save = self.query_one("#actionSaveHistory", Label)
-        save.update("💾 ON" if enabled else "💾 OFF")
+        save.update("🖫 ON" if enabled else "🖫 OFF")
         save.tooltip = (
             "History is saved — click to disable"
             if enabled
@@ -108,7 +170,7 @@ class Contact_chat(VerticalScroll):
         enabled = not store.history_enabled(KIND_CONTACT, self.pubkey_prefix)
         store.set_history_enabled(KIND_CONTACT, self.pubkey_prefix, enabled)
         save = self.query_one("#actionSaveHistory", Label)
-        save.update("💾 ON" if enabled else "💾 OFF")
+        save.update("🖫 ON" if enabled else "🖫 OFF")
         save.tooltip = (
             "History is saved — click to disable"
             if enabled
@@ -240,16 +302,65 @@ class Contact_chat(VerticalScroll):
     @on(Input.Submitted, "#input")
     async def send_message(self, event: Input.Submitted) -> None:
 
-        result = await self.client.send_message_contact(self.public_key,event.value)
-
-        send_status = "✓" if result else "⊘"
-        input = self.query_one("#input",Input)
-        input.value = ""  
-
-        await self.mount_message(
-            Label(f"{event.value} {send_status}",classes="chat_own"),
-            ts=time.time(),  # own messages have no sender_timestamp
+        ok, code, suggested_timeout = await self.client.send_message_contact(
+            self.public_key, event.value
         )
+
+        input = self.query_one("#input",Input)
+        input.value = ""
+
+        if not ok:
+            await self.mount_message(
+                Label(f"{event.value} ⊘", classes="chat_own"),
+                ts=time.time(),  # own messages have no sender_timestamp
+            )
+        elif code is None:
+            # Radio did not report an ACK code: nothing to track.
+            await self.mount_message(
+                Label(event.value, classes="chat_own"),
+                ts=time.time(),
+            )
+        else:
+            await self._mount_own_with_ack(event.value, code, suggested_timeout)
+
+    @on(Button.Pressed, ".chat_resend")
+    async def resend_message(self, event: Button.Pressed) -> None:
+        """Resend a message whose ACK timed out."""
+        button = event.button
+        text = self._resend_texts.get(button.id)
+        if text is None:
+            return
+
+        row = button.parent
+        try:
+            status = row.query_one(".chat_status", Label)
+        except NoMatches:
+            return
+
+        # Back to pending while the resend is in flight.
+        button.styles.display = "none"
+        status.update("⋯")
+        status.remove_class("chat_status_failed")
+        status.add_class("chat_status_pending")
+        status.tooltip = ""
+
+        ok, code, suggested_timeout = await self.client.send_message_contact(
+            self.public_key, text
+        )
+        if not ok or code is None:
+            status.update("✗")
+            status.remove_class("chat_status_pending")
+            status.add_class("chat_status_failed")
+            status.tooltip = "Not delivered"
+            button.styles.display = "block"
+            return
+
+        # Ids stay the same (Textual forbids changing them); just restart
+        # the worker with the fresh ACK code.
+        task = asyncio.create_task(
+            self._ack_worker(code, status.id, button.id, suggested_timeout)
+        )
+        self._ack_tasks[code] = (task, status.id, button.id)
 
     def compose(self) -> ComposeResult:
 
@@ -258,12 +369,13 @@ class Contact_chat(VerticalScroll):
                 fav = Label("[yellow]☆[/yellow]", id="actionFavorite")
                 fav.tooltip = "Add to favorites"
                 yield fav
-                save = Label("💾 ON", id="actionSaveHistory")
+                save = Label("🖫 ON", id="actionSaveHistory")
                 save.tooltip = "History is saved — click to disable"
                 yield save
             delete = Label("[red]🗑️[/red]", id="actionDelete")
             delete.tooltip = "Delete contact"
             yield delete
+        yield Rule()
         with VerticalScroll(id="messages"):
             yield Label("Waiting for contact messages...", id="placeholder")
         yield Input(placeholder="Message", id="input",classes="chatinput", compact=True)
@@ -291,3 +403,9 @@ class Contact_chat(VerticalScroll):
         if self.timer is not None:
             self.timer.stop()
             self.timer = None
+
+        # Cancel pending ACK waits and drop their state in the client.
+        for code, (task, _, _) in list(self._ack_tasks.items()):
+            task.cancel()
+            self.client.discard_ack(code)
+        self._ack_tasks.clear()

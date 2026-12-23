@@ -1,3 +1,5 @@
+#!/usr/bin/env python3
+
 from interface import MeshTerm
 from meshcore_client import MeshCoreClient
 from storage import Store, load_config

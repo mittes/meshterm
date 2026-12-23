@@ -97,7 +97,7 @@ class Channel_chat(VerticalScroll):
             return
         enabled = store.history_enabled(KIND_CHANNEL, key)
         save = self.query_one("#actionSaveHistory", Label)
-        save.update("💾 ON" if enabled else "💾 OFF")
+        save.update("🖫 ON" if enabled else "🖫 OFF")
         save.tooltip = (
             "History is saved — click to disable"
             if enabled
@@ -114,7 +114,7 @@ class Channel_chat(VerticalScroll):
         enabled = not store.history_enabled(KIND_CHANNEL, key)
         store.set_history_enabled(KIND_CHANNEL, key, enabled)
         save = self.query_one("#actionSaveHistory", Label)
-        save.update("💾 ON" if enabled else "💾 OFF")
+        save.update("🖫 ON" if enabled else "🖫 OFF")
         save.tooltip = (
             "History is saved — click to disable"
             if enabled
@@ -273,7 +273,7 @@ class Channel_chat(VerticalScroll):
                 fav = Label("[yellow]☆[/yellow]", id="actionFavorite")
                 fav.tooltip = "Add to favorites"
                 yield fav
-                save = Label("💾 ON", id="actionSaveHistory")
+                save = Label("🖫 ON", id="actionSaveHistory")
                 save.tooltip = "History is saved — click to disable"
                 yield save
             delete = Label("[red]🗑️[/red]", id="actionDelete")

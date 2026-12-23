@@ -9,6 +9,37 @@
     text-align: right;
 }
 
+/* Own message row: [text][ack status][resend], right-aligned */
+#messages .chat_own_row {
+    width: 100%;
+    align-horizontal: right;
+    height: auto;
+}
+
+#messages .chat_status {
+    width: auto;
+    padding: 0 1;
+}
+
+#messages .chat_status_pending {
+    color: $text-disabled;
+}
+
+#messages .chat_status_ok {
+    color: $success;
+}
+
+#messages .chat_status_failed {
+    color: $error;
+}
+
+#messages .chat_resend {
+    min-width: 3;
+    width: auto;
+    padding: 0 1;
+    margin: 0 0 0 1;
+}
+
 #messages .chat_ts {
     width: 100%;
     text-align: center;
@@ -32,6 +63,14 @@ Channel_chat #actionDelete {
 
 Channel_chat #actionDelete:hover {
     background: $error 20%;
+}
+
+Contact_chat HorizontalGroup {
+    align-horizontal: right;
+}
+
+HorizontalGroup Label{
+    padding-right: 1;
 }
 
 /* Confirmation dialog (ConfirmDialog) */

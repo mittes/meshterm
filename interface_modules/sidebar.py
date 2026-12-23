@@ -3,7 +3,7 @@ import asyncio
 from textual import on
 from textual.app import ComposeResult
 from textual.containers import VerticalScroll
-from textual.widgets import Button,Input,Collapsible,RichLog
+from textual.widgets import Button,Input,Collapsible,RichLog,Rule
 
 from storage import KIND_CHANNEL, KIND_CONTACT, channel_fingerprint
 
