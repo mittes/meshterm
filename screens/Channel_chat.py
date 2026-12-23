@@ -76,7 +76,8 @@ class Channel_chat(VerticalScroll):
         await self.mount_message(row, ts=time.time())
 
         # Children can only be mounted once the row is in the DOM.
-        row.mount(Label(f"{text} ✓", classes="chat_own_text"))
+        row.mount(Label(text, classes="chat_own_text"))
+        row.mount(Label("✓", classes="chat_status chat_status_ok"))
 
         if msg_hash is not None:
             self._echo_seq += 1
