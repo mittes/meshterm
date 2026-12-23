@@ -3,6 +3,8 @@ import asyncio
 from textual import on
 from textual.app import ComposeResult
 from textual.containers import VerticalScroll
+from textual.css.query import NoMatches
+from textual.widget import MountError
 from textual.widgets import Button,Input,Collapsible,RichLog,Rule
 
 from storage import KIND_CHANNEL, KIND_CONTACT, channel_fingerprint
@@ -62,68 +64,81 @@ class MeshSidebar(VerticalScroll):
 
     async def render_channels(self) -> None:
         async with self._render_lock:
-            container = self.query_one("#channel-list", VerticalScroll)
-            await container.remove_children()
+            # Shutting down: the widget may detach mid-render, so bail out
+            # early and tolerate MountError/NoMatches from the awaits below.
+            if not self.is_attached:
+                return
+            try:
+                container = self.query_one("#channel-list", VerticalScroll)
+                await container.remove_children()
 
-            store = self.client.store
-            fav_channels = set(store.favorite_keys()[KIND_CHANNEL]) if store else set()
+                store = self.client.store
+                fav_channels = set(store.favorite_keys()[KIND_CHANNEL]) if store else set()
 
-            rows = []
-            for channel in self.client.channels.values():
-                name = channel.get("channel_name") or "Unknown"
-                if not self._matches(name):
-                    continue
-                idx = channel.get("channel_idx")
-                unread = len(self.client.channels_messages.get(idx, []))
-                prefix = f"[red]({unread})[/red] " if unread else ""
-                secret = channel.get("channel_secret") or b""
-                is_fav = bool(secret) and channel_fingerprint(secret) in fav_channels
-                star = "[yellow]★[/yellow] " if is_fav else ""
-                button = Button(f"{star}{prefix}{name}", name=str(idx), classes="channel_click", compact=True)
-                rows.append((0 if is_fav else 1, button))
+                rows = []
+                for channel in self.client.channels.values():
+                    name = channel.get("channel_name") or "Unknown"
+                    if not self._matches(name):
+                        continue
+                    idx = channel.get("channel_idx")
+                    unread = len(self.client.channels_messages.get(idx, []))
+                    prefix = f"[red]({unread})[/red] " if unread else ""
+                    secret = channel.get("channel_secret") or b""
+                    is_fav = bool(secret) and channel_fingerprint(secret) in fav_channels
+                    star = "[yellow]★[/yellow] " if is_fav else ""
+                    button = Button(f"{star}{prefix}{name}", name=str(idx), classes="channel_click", compact=True)
+                    rows.append((0 if is_fav else 1, button))
 
-            if rows:
-                rows.sort(key=lambda row: row[0])
-                await container.mount(*[button for _, button in rows])
+                if rows:
+                    rows.sort(key=lambda row: row[0])
+                    await container.mount(*[button for _, button in rows])
+            except (MountError, NoMatches):
+                pass  # App shut down mid-render
 
     async def render_contacts_and_repeaters(self) -> None:
         async with self._render_lock:
-            contacts_list = self.query_one("#contact-list", VerticalScroll)
-            repeaters_list = self.query_one("#repeater-list", VerticalScroll)
-            await contacts_list.remove_children()
-            await repeaters_list.remove_children()
+            # See render_channels: tolerate teardown racing an in-flight render.
+            if not self.is_attached:
+                return
+            try:
+                contacts_list = self.query_one("#contact-list", VerticalScroll)
+                repeaters_list = self.query_one("#repeater-list", VerticalScroll)
+                await contacts_list.remove_children()
+                await repeaters_list.remove_children()
 
-            contacts = []
-            repeaters = []
-            store = self.client.store
-            fav_contacts = set(store.favorite_keys()[KIND_CONTACT]) if store else set()
-            for contact in sorted(
-                self.client.contacts.values(),
-                key=lambda c: c.get("last_advert", 0),
-                reverse=True
-                ):
-                name = contact.get("adv_name") or "Unknown"
-                if not self._matches(name):
-                    continue
-                public_key = contact.get("public_key")
-                prefix = (public_key or "")[:12].lower()
-                unread = len(self.client.contacts_messages.get(prefix, []))
-                unread_prefix = f"[red]({unread})[/red] " if unread else ""
-                is_fav = prefix in fav_contacts
-                star = "[yellow]★[/yellow] " if is_fav else ""
-                if contact.get("type") == 1:
-                    contacts.append((0 if is_fav else 1, Button(f"{star}{unread_prefix}{name}", name=public_key, classes="contact_click", compact=True)))
-                elif contact.get("type") == 2:
-                    # Repeaters are contacts: same favorite key, and the
-                    # list is sorted favorites-first like the other two.
-                    repeaters.append((0 if is_fav else 1, Button(f"{star}{name}", name=f"repeater_{public_key}", classes="repeater_click", compact=True)))
+                contacts = []
+                repeaters = []
+                store = self.client.store
+                fav_contacts = set(store.favorite_keys()[KIND_CONTACT]) if store else set()
+                for contact in sorted(
+                    self.client.contacts.values(),
+                    key=lambda c: c.get("last_advert", 0),
+                    reverse=True
+                    ):
+                    name = contact.get("adv_name") or "Unknown"
+                    if not self._matches(name):
+                        continue
+                    public_key = contact.get("public_key")
+                    prefix = (public_key or "")[:12].lower()
+                    unread = len(self.client.contacts_messages.get(prefix, []))
+                    unread_prefix = f"[red]({unread})[/red] " if unread else ""
+                    is_fav = prefix in fav_contacts
+                    star = "[yellow]★[/yellow] " if is_fav else ""
+                    if contact.get("type") == 1:
+                        contacts.append((0 if is_fav else 1, Button(f"{star}{unread_prefix}{name}", name=public_key, classes="contact_click", compact=True)))
+                    elif contact.get("type") == 2:
+                        # Repeaters are contacts: same favorite key, and the
+                        # list is sorted favorites-first like the other two.
+                        repeaters.append((0 if is_fav else 1, Button(f"{star}{name}", name=f"repeater_{public_key}", classes="repeater_click", compact=True)))
 
-            if contacts:
-                contacts.sort(key=lambda row: row[0])
-                await contacts_list.mount(*[button for _, button in contacts])
-            if repeaters:
-                repeaters.sort(key=lambda row: row[0])
-                await repeaters_list.mount(*[button for _, button in repeaters])
+                if contacts:
+                    contacts.sort(key=lambda row: row[0])
+                    await contacts_list.mount(*[button for _, button in contacts])
+                if repeaters:
+                    repeaters.sort(key=lambda row: row[0])
+                    await repeaters_list.mount(*[button for _, button in repeaters])
+            except (MountError, NoMatches):
+                pass  # App shut down mid-render
 
     async def update_contacts_and_repeaters(self) -> None:
         await self.client.load_contacts()
