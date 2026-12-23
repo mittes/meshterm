@@ -447,11 +447,26 @@ class MeshCoreClient:
                     )
         return self._echo_msg_hash(ts, message)
 
-    @staticmethod
-    def _echo_msg_hash(ts, message):
+    def _own_node_name(self):
+        """Our node name as the firmware knows it — it prepends
+        "{name}: " to every channel message we send."""
+        name = (self.node_info or {}).get("name")
+        if not name and self.mc is not None:
+            info = getattr(self.mc, "self_info", None) or {}
+            name = info.get("name")
+        return name or ""
+
+    def _echo_msg_hash(self, ts, message):
         """Firmware's channel-message hash: SHA256(timestamp_le + text)[:4],
-        little-endian — same as meshcore_parser's msg_hash for RX_LOG_DATA."""
-        digest = sha256(ts.to_bytes(4, "little") + message.encode("utf-8")).digest()
+        little-endian — same as meshcore_parser's msg_hash for RX_LOG_DATA.
+
+        The firmware encrypts "{node_name}: {text}" (sendGroupMessage in
+        BaseChatMesh.cpp) and the parser hashes that full string, so the
+        prefix must be included here or the hashes never match.
+        """
+        name = self._own_node_name()
+        text = f"{name}: {message}" if name else message
+        digest = sha256(ts.to_bytes(4, "little") + text.encode("utf-8")).digest()
         return int.from_bytes(digest[:4], "little")
 
     def _register_echo_tracker(self, channel_idx, ts, message):
