@@ -38,3 +38,11 @@ Collapsible > Contents {
     margin-left: 1;
     padding: 0;
 }
+
+/* Tooltips: drop the default padding for a tight look. Keep the
+   default margin (1 0) — with zero margin the tooltip box covers
+   the cursor position, the hit-test finds the tooltip instead of
+   the hovered widget, and Textual immediately clears it. */
+Tooltip {
+    padding: 0;
+}
