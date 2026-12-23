@@ -2,6 +2,8 @@
 
 #messages {
     align: left bottom; /* Makes the first messages appear at the bottom */
+    padding-right: 1;
+    padding-left: 1;
 }
 
 #messages .chat_own {
