@@ -120,7 +120,11 @@ class MeshSidebar(VerticalScroll):
                     if not self._matches(name):
                         continue
                     public_key = contact.get("public_key")
-                    prefix = (public_key or "")[:12].lower()
+                    if not public_key:
+                        # No key means we can't open a chat with it — skip
+                        # instead of mounting a button that crashes on click.
+                        continue
+                    prefix = public_key[:12].lower()
                     unread = len(self.client.contacts_messages.get(prefix, []))
                     unread_prefix = f"[red]({unread})[/red] " if unread else ""
                     is_fav = prefix in fav_contacts

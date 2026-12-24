@@ -75,7 +75,7 @@ class Trace(Vertical):
             if search and search not in name.lower() and search not in pubkey.lower():
                 continue
             btn = Button(f"{name}", id=f"trace_contact_{pubkey}",
-                         classes="contact_click trace_pick")
+                         classes="trace_pick")
             btn.public_key = pubkey
             await container.mount(btn)
 
