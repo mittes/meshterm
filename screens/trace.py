@@ -10,10 +10,12 @@ class Trace(Vertical):
     """Trace-route page: pick repeaters on the left, trace on the right.
 
     Left pane lists known contacts with a search filter; clicking one adds
-    it to the selected path on the right (clicking a selected node removes
-    it). "Start trace" sends a trace through the path and shows the result
-    with per-hop SNR. Only the last repeater sends the trace back, so a
-    timeout is handled explicitly (last repeater likely out of range).
+    it to the selected path on the right. The same repeater may be picked
+    several times (e.g. A → B → A for a return path); remove individual
+    entries with the ✕ button. "Start trace" sends a trace through the
+    path and shows the result with per-hop SNR. Only the last repeater
+    sends the trace back, so a timeout is handled explicitly (last
+    repeater likely out of range).
     """
 
     # Minimum wait for a trace result even if the radio suggests less.
@@ -95,26 +97,25 @@ class Trace(Vertical):
             # Parent must be in the DOM before children can be mounted.
             await container.mount(row)
             await row.mount(Static(f"{i}. {self._contact_name(pubkey)}"))
-            rm = Button("✕", id=f"trace_rm_{pubkey}", classes="trace_rm")
-            rm.public_key = pubkey
+            # Index-based id: the same repeater can appear several times.
+            rm = Button("✕", id=f"trace_rm_{i - 1}", classes="trace_rm")
+            rm.index = i - 1
             await row.mount(rm)
 
     # --------------------------------------------------------------- events
 
     @on(Button.Pressed, ".trace_pick")
     async def pick_contact(self, event: Button.Pressed) -> None:
-        pubkey = event.button.public_key
-        if pubkey in self.selected:
-            self.selected.remove(pubkey)
-        else:
-            self.selected.append(pubkey)
+        # Always append — the same repeater may appear multiple times in
+        # the path (e.g. A → B → A for a return path).
+        self.selected.append(event.button.public_key)
         await self.render_selected()
 
     @on(Button.Pressed, ".trace_rm")
     async def remove_selected(self, event: Button.Pressed) -> None:
-        pubkey = event.button.public_key
-        if pubkey in self.selected:
-            self.selected.remove(pubkey)
+        idx = event.button.index
+        if 0 <= idx < len(self.selected):
+            del self.selected[idx]
         await self.render_selected()
 
     @on(Input.Changed, "#trace_search")
