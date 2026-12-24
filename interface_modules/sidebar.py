@@ -14,6 +14,12 @@ class MeshSidebar(VerticalScroll):
 
     The lists are rendered from the client's in-memory state. Timers keep that
     state fresh; the search field filters all three lists by name.
+
+    Renders are diff-based: each list caches its buttons by key and remembers
+    the signature of the last render. Unchanged polls (the common case) skip
+    all UI work; when only labels change (e.g. a new unread badge) the buttons
+    are updated in place instead of being torn down and remounted, so the
+    lists don't flicker.
     """
 
     def __init__(self, client):
@@ -22,6 +28,14 @@ class MeshSidebar(VerticalScroll):
         # Serialises renders so overlapping triggers (search typing, timers)
         # cannot interleave remove_children/mount and duplicate buttons.
         self._render_lock = asyncio.Lock()
+        # Diff-render state: key -> (button, rendered label), plus the
+        # signature of the last render per list for cheap change detection.
+        self._channel_cache: dict[str, tuple[Button, str]] = {}
+        self._contact_cache: dict[str, tuple[Button, str]] = {}
+        self._repeater_cache: dict[str, tuple[Button, str]] = {}
+        self._channel_sig = None
+        self._contact_sig = None
+        self._repeater_sig = None
 
     def debug(self, message):
         log = self.app.query_one("#debug_log", RichLog)
@@ -63,6 +77,30 @@ class MeshSidebar(VerticalScroll):
         query = self.query_one("#search", Input).value.strip().lower()
         return not query or query in name.lower()
 
+    async def _apply_rows(self, container: VerticalScroll, rows, cache) -> None:
+        """Patch `container` so it shows `rows`, reusing cached buttons.
+
+        `rows` is a list of (key, label, name, classes) tuples in the desired
+        mount order. When the keys and their order are unchanged, only the
+        buttons whose label actually changed are updated in place — no
+        remove/mount, so the list keeps its scroll position and doesn't
+        flicker. Otherwise the list is rebuilt from scratch.
+        """
+        desired = tuple(row[0] for row in rows)
+        if desired == tuple(cache):
+            for key, label, _name, _classes in rows:
+                button, cached_label = cache[key]
+                if cached_label != label:
+                    button.label = label
+                    cache[key] = (button, label)
+            return
+        await container.remove_children()
+        cache.clear()
+        for key, label, name, classes in rows:
+            cache[key] = (Button(label, name=name, classes=classes, compact=True), label)
+        if cache:
+            await container.mount(*[button for button, _ in cache.values()])
+
     async def render_channels(self) -> None:
         async with self._render_lock:
             # Shutting down: the widget may detach mid-render, so bail out
@@ -71,11 +109,11 @@ class MeshSidebar(VerticalScroll):
                 return
             try:
                 container = self.query_one("#channel-list", VerticalScroll)
-                await container.remove_children()
 
                 store = self.client.store
                 fav_channels = set(store.favorite_keys()[KIND_CHANNEL]) if store else set()
 
+                # (rank, key, label, name, classes); rank sorts favorites first.
                 rows = []
                 for channel in self.client.channels.values():
                     name = channel.get("channel_name") or "Unknown"
@@ -87,12 +125,19 @@ class MeshSidebar(VerticalScroll):
                     secret = channel.get("channel_secret") or b""
                     is_fav = bool(secret) and channel_fingerprint(secret) in fav_channels
                     star = "[yellow]★[/yellow] " if is_fav else ""
-                    button = Button(f"{star}{prefix}{name}", name=str(idx), classes="channel_click", compact=True)
-                    rows.append((0 if is_fav else 1, button))
+                    label = f"{star}{prefix}{name}"
+                    rows.append((0 if is_fav else 1, str(idx), label, str(idx), "channel_click"))
 
-                if rows:
-                    rows.sort(key=lambda row: row[0])
-                    await container.mount(*[button for _, button in rows])
+                rows.sort(key=lambda row: row[0])
+                sig = tuple((key, label, rank) for rank, key, label, _, _ in rows)
+                if sig == self._channel_sig:
+                    return  # nothing changed since the last render
+                await self._apply_rows(
+                    container,
+                    [(key, label, name, classes) for _, key, label, name, classes in rows],
+                    self._channel_cache,
+                )
+                self._channel_sig = sig
             except (MountError, NoMatches):
                 pass  # App shut down mid-render
 
@@ -104,13 +149,11 @@ class MeshSidebar(VerticalScroll):
             try:
                 contacts_list = self.query_one("#contact-list", VerticalScroll)
                 repeaters_list = self.query_one("#repeater-list", VerticalScroll)
-                await contacts_list.remove_children()
-                await repeaters_list.remove_children()
 
-                contacts = []
-                repeaters = []
                 store = self.client.store
                 fav_contacts = set(store.favorite_keys()[KIND_CONTACT]) if store else set()
+                contacts = []
+                repeaters = []
                 for contact in sorted(
                     self.client.contacts.values(),
                     key=lambda c: c.get("last_advert", 0),
@@ -130,18 +173,33 @@ class MeshSidebar(VerticalScroll):
                     is_fav = prefix in fav_contacts
                     star = "[yellow]★[/yellow] " if is_fav else ""
                     if contact.get("type") == 1:
-                        contacts.append((0 if is_fav else 1, Button(f"{star}{unread_prefix}{name}", name=public_key, classes="contact_click", compact=True)))
+                        label = f"{star}{unread_prefix}{name}"
+                        contacts.append((0 if is_fav else 1, public_key, label, public_key, "contact_click"))
                     elif contact.get("type") == 2:
                         # Repeaters are contacts: same favorite key, and the
                         # list is sorted favorites-first like the other two.
-                        repeaters.append((0 if is_fav else 1, Button(f"{star}{name}", name=f"repeater_{public_key}", classes="repeater_click", compact=True)))
+                        label = f"{star}{name}"
+                        repeaters.append((0 if is_fav else 1, public_key, label, f"repeater_{public_key}", "repeater_click"))
 
-                if contacts:
-                    contacts.sort(key=lambda row: row[0])
-                    await contacts_list.mount(*[button for _, button in contacts])
-                if repeaters:
-                    repeaters.sort(key=lambda row: row[0])
-                    await repeaters_list.mount(*[button for _, button in repeaters])
+                contacts.sort(key=lambda row: row[0])
+                repeaters.sort(key=lambda row: row[0])
+
+                contact_sig = tuple((key, label, rank) for rank, key, label, _, _ in contacts)
+                repeater_sig = tuple((key, label, rank) for rank, key, label, _, _ in repeaters)
+                if contact_sig == self._contact_sig and repeater_sig == self._repeater_sig:
+                    return  # nothing changed since the last render
+                await self._apply_rows(
+                    contacts_list,
+                    [(key, label, name, classes) for _, key, label, name, classes in contacts],
+                    self._contact_cache,
+                )
+                await self._apply_rows(
+                    repeaters_list,
+                    [(key, label, name, classes) for _, key, label, name, classes in repeaters],
+                    self._repeater_cache,
+                )
+                self._contact_sig = contact_sig
+                self._repeater_sig = repeater_sig
             except (MountError, NoMatches):
                 pass  # App shut down mid-render
 
