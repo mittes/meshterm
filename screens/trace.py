@@ -41,8 +41,8 @@ class Trace(Vertical):
                 with VerticalScroll(id="trace_selected"):
                     pass
                 with Horizontal(id="trace_actions"):
-                    yield Button("Start trace", id="trace_start", variant="primary")
-                    yield Button("Clear", id="trace_clear")
+                    yield Button("Start trace", id="trace_start", variant="primary", compact=True)
+                    yield Button("Clear", id="trace_clear", compact=True)
                 yield RichLog(id="trace_results", markup=True)
 
     async def on_mount(self) -> None:
@@ -80,7 +80,8 @@ class Trace(Vertical):
             if search and search not in name.lower() and search not in pubkey.lower():
                 continue
             btn = Button(f"{name}", id=f"trace_contact_{pubkey}",
-                         classes="trace_pick")
+                         classes="trace_pick",
+                         compact=True)
             btn.public_key = pubkey
             await container.mount(btn)
 
@@ -101,7 +102,7 @@ class Trace(Vertical):
             await container.mount(row)
             await row.mount(Static(f"{i}. {self._contact_name(pubkey)}"))
             # Index-based id: the same repeater can appear several times.
-            rm = Button("✕", id=f"trace_rm_{i - 1}", classes="trace_rm")
+            rm = Button("✕", id=f"trace_rm_{i - 1}", classes="trace_rm", compact=True)
             rm.index = i - 1
             await row.mount(rm)
 
