@@ -1,0 +1,305 @@
+"""Test: Trace page — client send_trace/TRACE_DATA + trace UI."""
+import asyncio
+import os
+import sys
+
+PROJECT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+sys.path.insert(0, PROJECT)
+
+from meshcore import EventType
+from meshcore.events import Event
+from meshcore_client import MeshCoreClient
+import screens.trace as tr
+from textual.app import App, ComposeResult
+from textual.widgets import Button, Input, Label, RichLog, TabbedContent, TabPane
+
+KEY_A = "aabbccdd" + "11" * 28
+KEY_B = "99eeff00" + "22" * 28
+KEY_C = "1234abcd" + "33" * 28  # chat-kontakt — ska inte listas i Trace
+ok = True
+
+
+def check(name, cond):
+    global ok
+    print(("OK  " if cond else "FAIL") + " " + name)
+    ok = ok and cond
+
+
+class FakeEvent:
+    def __init__(self, type_, payload=None):
+        self.type = type_
+        self.payload = payload
+
+
+class FakeCommands:
+    def __init__(self, results):
+        self.results = list(results)
+        self.sent = []
+
+    async def send_trace(self, tag=None, path=None, **kw):
+        self.sent.append((tag, path))
+        if self.results:
+            return self.results.pop(0)
+        return FakeEvent(EventType.OK, {})
+
+
+class FakeMC:
+    def __init__(self, results):
+        self.commands = FakeCommands(results)
+
+    def subscribe(self, etype, cb, attribute_filters=None):
+        return ("sub", etype)
+
+    def unsubscribe(self, sub):
+        pass
+
+
+def make_client(results):
+    c = MeshCoreClient(store=None)
+    c.mc = FakeMC(results)
+    c.connected = True
+    return c
+
+
+async def test_client_unit():
+    # Lyckat send_trace -> (True, tag, suggested_timeout), 1-byte prefix-path
+    c = make_client([FakeEvent(EventType.OK, {"suggested_timeout": 500})])
+    ok_, tag, to = await c.send_trace([KEY_A, KEY_B])
+    sent_tag, sent_path = c.mc.commands.sent[0]
+    check("client: send_trace ok", ok_ is True)
+    check("client: tag returned", tag == sent_tag and isinstance(tag, int))
+    check("client: suggested_timeout", to == 500)
+    check("client: path = pubkey prefixes",
+          sent_path == "aa,99")
+
+    # Tom/ogiltig lista -> (False, None, 0), inget skickat
+    c2 = make_client([])
+    res = await c2.send_trace(["", "x"])
+    check("client: empty path fails", res == (False, None, 0))
+    check("client: nothing sent on empty", c2.mc.commands.sent == [])
+
+    # ERROR -> (False, tag, 0)
+    c3 = make_client([FakeEvent(EventType.ERROR, {})])
+    ok_, tag3, to3 = await c3.send_trace([KEY_A])
+    check("client: ERROR returns (False, tag, 0)",
+          ok_ is False and tag3 is not None and to3 == 0)
+
+    # Not connected -> fail
+    c4 = make_client([])
+    c4.connected = False
+    check("client: disconnected fails", await c4.send_trace([KEY_A]) == (False, None, 0))
+
+    # TRACE_DATA dispatch till listeners
+    c5 = make_client([])
+    seen = []
+    c5.add_trace_listener(lambda tag, res: seen.append((tag, res)))
+    c5.add_trace_listener(lambda tag, res: seen.append(("second", tag)))
+    payload = {"tag": 42, "path": [{"hash": b"\xaa", "snr": 5.0}, {"snr": 7.25}]}
+    c5.handle_trace_event(Event(EventType.TRACE_DATA, payload, {}))
+    check("client: listener got tag+result", seen[0] == (42, payload))
+    check("client: second listener called", seen[1][0] == "second")
+    c5.remove_trace_listener(seen and c5._trace_listeners[0])
+    c5.handle_trace_event(Event(EventType.TRACE_DATA, payload, {}))
+    check("client: removed listener not called", len(seen) == 3)
+
+    # Icke-dict payload ignoreras
+    c6 = make_client([])
+    hits = []
+    c6.add_trace_listener(lambda t, r: hits.append(t))
+    c6.handle_trace_event(Event(EventType.TRACE_DATA, "garbage", {}))
+    check("client: non-dict payload ignored", hits == [])
+
+
+asyncio.run(test_client_unit())
+print("PART_A_" + ("OK" if ok else "FAILED"))
+
+
+# ---------------------------------------------------------------- Part B
+# UI-flöden: Trace-sidan.
+
+class FakeTraceClient:
+    def __init__(self):
+        self.contacts = {
+            KEY_A: {"public_key": KEY_A, "adv_name": "Alpha", "type": 2},
+            KEY_B: {"public_key": KEY_B, "adv_name": "Bravo", "type": 2},
+            KEY_C: {"public_key": KEY_C, "adv_name": "Charlie", "type": 1},
+        }
+        self.listeners = []
+        self.send_results = []
+        self.last_pubkeys = None
+
+    async def send_trace(self, pubkeys):
+        self.last_pubkeys = list(pubkeys)
+        if self.send_results:
+            return self.send_results.pop(0)
+        return (True, 1234, 0)
+
+    def add_trace_listener(self, listener):
+        if listener not in self.listeners:
+            self.listeners.append(listener)
+
+    def remove_trace_listener(self, listener):
+        if listener in self.listeners:
+            self.listeners.remove(listener)
+
+    def deliver(self, tag, result):
+        for l in list(self.listeners):
+            l(tag, result)
+
+
+class Host(App):
+    CSS_PATH = [PROJECT + "/css/base.tcss", PROJECT + "/css/trace.tcss"]
+
+    def compose(self) -> ComposeResult:
+        with TabbedContent():
+            with TabPane("Debug", id="debug"):
+                yield RichLog(id="debug_log")
+            with TabPane("Trace", id="trace"):
+                yield TRACE
+
+
+TRACE = None
+
+
+def writes_text(rl):
+    """All text written to a RichLog (via captured write calls)."""
+    return "\n".join(str(w) for w in rl._captured)
+
+
+async def settle(pilot, n=6):
+    """Pump the app enough for async handler chains to complete."""
+    for _ in range(n):
+        await pilot.pause()  # noqa: raw pause on purpose
+
+
+async def test_ui():
+    global TRACE
+    client = FakeTraceClient()
+    TRACE = tr.Trace(client)
+    trace = TRACE
+    app = Host()
+    async with app.run_test(size=(120, 40)) as pilot:
+        await settle(pilot)
+        await settle(pilot)
+
+        # Snappa RichLog.write för att läsa ut results-text
+        rl = trace.query_one("#trace_results", RichLog)
+        rl._captured = []
+        real_write = rl.write
+        rl.write = lambda *a, **k: (rl._captured.append(a[0] if a else ""),
+                                    real_write(*a, **k))[1]
+
+        # 1. Kontakter renderade
+        btns = trace.query(".trace_pick")
+        check("ui: only repeaters rendered", len(btns) == 2)
+        try:
+            trace.query_one(f"#trace_contact_{KEY_C}")
+            check("ui: chat contact filtered out", False)
+        except Exception:
+            check("ui: chat contact filtered out", True)
+
+        # 2. Sökfilter (programmatic value + Changed event, som riktig input)
+        search = trace.query_one("#trace_search", Input)
+        search.value = "alp"
+        search.post_message(Input.Changed(search, "alp"))
+        await settle(pilot)
+        btns = trace.query(".trace_pick")
+        check("ui: search filters", len(btns) == 1)
+        search.value = ""
+        search.post_message(Input.Changed(search, ""))
+        await settle(pilot)
+        check("ui: search cleared", len(trace.query(".trace_pick")) == 2)
+
+        # 3. Klick på kontakt -> vald; klick igen -> lägggs till igen
+        # (samma repeater får förekomma flera gånger, t.ex. A → B → A)
+        # (Använd färska queries — DOMQuery cache:ar nodes vid första
+        #  utvärderingen, så en gammal query pekar på borttagna knappar.)
+        trace.query_one(f"#trace_contact_{KEY_A}").press()
+        await settle(pilot)
+        check("ui: contact selected", trace.selected == [KEY_A])
+        rows = trace.query(".trace_sel_row")
+        check("ui: selected row mounted", len(rows) == 1)
+        trace.query_one(f"#trace_contact_{KEY_A}").press()
+        await settle(pilot)
+        check("ui: second click adds duplicate",
+              trace.selected == [KEY_A, KEY_A])
+        trace.query_one("#trace_clear").press()
+        await settle(pilot)
+        check("ui: hint shown when empty",
+              len(trace.query(".trace_hint")) == 1)
+
+        # 4. Ordning + ta bort via ✕ (index-baserat)
+        trace.query_one(f"#trace_contact_{KEY_A}").press()
+        trace.query_one(f"#trace_contact_{KEY_B}").press()
+        await settle(pilot)
+        check("ui: order preserved", trace.selected == [KEY_A, KEY_B])
+        trace.query_one("#trace_rm_0").press()
+        await settle(pilot)
+        check("ui: remove via X", trace.selected == [KEY_B])
+
+        # 5. Start trace utan val -> varning
+        trace.query_one("#trace_clear").press()
+        await settle(pilot)
+        trace.query_one("#trace_start").press()
+        await settle(pilot)
+        check("ui: empty selection warns",
+              "at least one repeater" in writes_text(rl))
+
+        # 6. Start trace -> pending, tag sparat
+        client.send_results.append((True, 777, 0))
+        trace.query_one(f"#trace_contact_{KEY_A}").press()
+        await settle(pilot)
+        trace.query_one("#trace_start").press()
+        for _ in range(5):
+            await settle(pilot)
+        check("ui: send_trace called with selection",
+              client.last_pubkeys == [KEY_A])
+        check("ui: pending tag stored", trace._pending_tag == 777)
+        check("ui: tracing message shown", "Tracing through" in writes_text(rl))
+
+        # 7. Felaktig tag ignoreras
+        client.deliver(999, {"tag": 999, "path": []})
+        await settle(pilot)
+        check("ui: wrong tag ignored", trace._pending_tag == 777)
+
+        # 8. Rätt tag -> resultat med SNR per hop
+        result = {"tag": 777,
+                  "path": [{"hash": bytes.fromhex("aabb"), "snr": 5.5},
+                           {"snr": -3.25}]}
+        client.deliver(777, result)
+        for _ in range(5):
+            await settle(pilot)
+        text = writes_text(rl)
+        check("ui: pending cleared", trace._pending_tag is None)
+        check("ui: trace complete shown", "Trace complete" in text)
+        check("ui: hop name mapped", "Alpha" in text)
+        check("ui: hop snr shown", "+5.5 dB" in text)
+        check("ui: final snr shown", "-3.2 dB" in text or "-3.3 dB" in text)
+        check("ui: own hop shown", "→ us" in text)
+
+        # 9. Andra tracen -> pending (normal timeout så timern inte
+        #    fire:ar under settle; 0.05s är kortare än en settle-loop)
+        client.send_results.append((True, 888, 0))
+        trace.query_one("#trace_start").press()
+        for _ in range(5):
+            await settle(pilot)
+        check("ui: second trace pending", trace._pending_tag == 888)
+
+        # Timeout: schemalägg en kort timer via riktiga set_interval och
+        # invänta att den fire:ar.
+        trace._schedule_timeout(0.05)
+        await asyncio.sleep(0.3)
+        for _ in range(5):
+            await settle(pilot)
+        check("ui: timeout message", "No response" in writes_text(rl))
+        check("ui: pending cleared after timeout", trace._pending_tag is None)
+
+        # 10. Unmount -> lyssare borttagen
+        check("ui: listener registered", len(client.listeners) == 1)
+        await trace.on_unmount()
+        check("ui: listener removed on unmount", client.listeners == [])
+
+
+asyncio.run(test_ui())
+print("PART_B_" + ("OK" if ok else "FAILED"))
+sys.exit(0 if ok else 1)
