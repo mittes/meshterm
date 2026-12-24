@@ -9,7 +9,7 @@ from meshcore_client import MeshCoreClient
 class Trace(Vertical):
     """Trace-route page: pick repeaters on the left, trace on the right.
 
-    Left pane lists known contacts with a search filter; clicking one adds
+    Left pane lists known repeaters with a search filter; clicking one adds
     it to the selected path on the right. The same repeater may be picked
     several times (e.g. A → B → A for a return path); remove individual
     entries with the ✕ button. "Start trace" sends a trace through the
@@ -72,6 +72,9 @@ class Trace(Vertical):
             key=lambda c: (c.get("adv_name") or "").lower(),
         )
         for contact in contacts:
+            # Only repeaters (type 2) make sense as trace hops.
+            if contact.get("type") != 2:
+                continue
             name = contact.get("adv_name") or "(unknown)"
             pubkey = contact.get("public_key", "")
             if search and search not in name.lower() and search not in pubkey.lower():
