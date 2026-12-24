@@ -10,6 +10,10 @@ MeshSidebar #add{
     width:30;
     content-align: left middle;
 }
+MeshSidebar #trace{
+    width:30;
+    content-align: left middle;
+}
 MeshSidebar Collapsible{
     margin:0;
 }

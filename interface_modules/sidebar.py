@@ -28,6 +28,7 @@ class MeshSidebar(VerticalScroll):
         log.write(str(message))
 
     def compose(self) -> ComposeResult:
+        yield Button("Trace", id="trace", classes="button", compact=True)
         yield Button("Add Channel/Contact", id="add", classes="button", compact=True)
         yield Input(
             placeholder="Search",

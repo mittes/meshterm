@@ -9,6 +9,7 @@ from screens.add_contact import AddContact
 from screens.Channel_chat import Channel_chat
 from screens.Contact_chat import Contact_chat
 from screens.repeater import Repeater
+from screens.trace import Trace
 
 from interface_modules.sidebar import MeshSidebar
 
@@ -59,6 +60,7 @@ class MeshTerm(App):
         "css/chat.tcss",
         "css/repeater.tcss",
         "css/addContact.tcss",
+        "css/trace.tcss",
     ]
 
     def debug(self, message):
@@ -131,6 +133,18 @@ class MeshTerm(App):
                 )
                 await tabs.add_pane(new_pane)
                 tabs.active = "settings"
+
+        if event.button.id == "trace":
+            tabs = self.query_one(TabbedContent)
+            tab_id = "trace"
+            if not tabs.query(f"#{tab_id}"):
+                new_pane = TabPane(
+                    f"Trace[@click=app.close_tab('{tab_id}')]×[/]",
+                    Trace(self.client),
+                    id=tab_id
+                )
+                await tabs.add_pane(new_pane)
+                tabs.active = tab_id
 
         if event.button.id == "add":
             tabs = self.query_one(TabbedContent)
