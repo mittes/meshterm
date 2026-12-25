@@ -81,7 +81,7 @@ class Contact_chat(VerticalScroll):
         # Children can only be mounted once the row is in the DOM.
         row.mount(Label(text, classes="chat_own_text"))
         row.mount(Label("⋯", id=status_id, classes="chat_status chat_status_pending"))
-        resend = Button("↻", id=button_id, classes="chat_resend")
+        resend = Button("↻", id=button_id, classes="chat_resend" , compact=True)
         resend.tooltip = "Resend"
         resend.styles.display = "none"
         row.mount(resend)

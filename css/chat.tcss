@@ -7,8 +7,9 @@
 }
 
 #messages .chat_own {
-    width: 100%;
+    width: 1fr;
     text-align: right;
+    margin-right:1;
 }
 
 /* Own message row: [text][ack status][resend], right-aligned */
