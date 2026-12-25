@@ -364,7 +364,7 @@ class Contact_chat(VerticalScroll):
 
     def compose(self) -> ComposeResult:
 
-        with HorizontalGroup():
+        with HorizontalGroup(id="messages_header"):
             if self.client.store is not None:
                 fav = Label("[yellow]☆[/yellow]", id="actionFavorite")
                 fav.tooltip = "Add to favorites"

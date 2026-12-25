@@ -1,94 +1,38 @@
-/* The settings screen — the #settings TabPane in interface.py.
-   All rules are scoped to #settings so they don't leak to other screens. */
-
-#settings Input {
-    width: 25; /* narrow fields; fields in Horizontal/.fullWidth are wider (see below) */
-    margin-left: 1;
-    margin-right: 1;
-}
-
-#settings Label {
-    margin-left: 1;
-    margin-right: 1;
-}
-
-#settings Button {
-    min-width: 25;
+Settings Label{
     margin-left: 1;
 }
-
-#settings .fullWidth {
-    width: 1fr;
-}
-
-/* The Copy button is six chars wide. Two ids beat #settings Button min-width:25
-   (ids beat type selectors regardless of order), so no !important needed. */
-#settings #copy_pubkey {
-    width: 6;
-    min-width: 6;
-    margin-right: 1;
-    background: $warning;
-    color: $background;
-}
-#settings Horizontal{
-    width:1fr;
-}
-#settings Horizontal Input {
-    margin: 0;
+Settings Input{
     margin-left: 1;
-    width: 1fr;
+    width: 70;
 }
-
-#settings Horizontal Label {
-    margin: 0;
+Settings Checkbox{
+    margin-top:1;
+    margin-left:1;
 }
-
-#settings Select {
-    margin-left: 1;
-    margin-right: 1;
-}
-
-#settings #radio_parameters {
-    height: auto;
-    width: 100%;
-}
-
-#settings .parameter_column {
-    width: 1fr;
-    height: auto;
-    padding: 1;
-}
-
-/* Radio Parameters and Device Info side by side. */
-#settings #settings_columns {
-    width: 100%;
+Settings Horizontal{
     height: auto;
 }
-
-#settings .settings_column {
-    width: 1fr;
+Settings Vertical{
     height: auto;
-    padding: 0 1;
 }
-
-#settings #device_info {
-    width: 100%;
-    height: auto;
-    margin-left: 1;
-}
-
-/* The port dropdown button next to Input#port. The id beats the
-   #settings Button min-width:25 rule, so no !important needed. */
-#settings #port_list {
-    width: 3;
-    min-width: 3;
-    margin-left: 0;
-    margin-right: 0;
-}
-
-/* Port picker modal (PortPicker) */
-PortPicker {
+Settings PortPicker {
     align: center middle;
+}
+
+Settings #settings_columns Input{
+    width: 100%;
+    margin-left:1;
+    margin-right:1;
+}
+Settings #settings_columns Select{
+    width: 100%;
+    margin-left:1;
+    margin-right:1;
+}
+
+Settings #pos_container #pos_lat,
+Settings #pos_container #pos_lon{
+    width: 1fr;
 }
 
 #port-picker {
@@ -99,24 +43,25 @@ PortPicker {
     border: thick $primary 50%;
     background: $surface;
 }
-
-#port-picker-title {
-    width: 100%;
-    height: auto;
-    content-align: center middle;
-    margin-bottom: 1;
+#port-picker Label{
+    margin-bottom:1;
+}
+#port-picker Button{
+    margin-top:1;
 }
 
-#port-options {
-    width: 100%;
-    height: auto;
-    max-height: 14;
+Settings #port_list {
+    width: 3;
+    min-width: 3;
+    margin-right: 1;
+    background: $warning;
+    color: $background;
 }
 
-#port-picker Button {
-    width: 100%;
-    margin-top: 1;
-}
-#pos_container{
-    height:2;
+Settings #copy_pubkey {
+    width: 6;
+    min-width: 6;
+    margin-right: 1;
+    background: $warning;
+    color: $background;
 }

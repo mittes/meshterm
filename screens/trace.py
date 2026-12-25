@@ -33,7 +33,7 @@ class Trace(Vertical):
     def compose(self) -> ComposeResult:
         with Horizontal(id="trace_row"):
             with Vertical(id="trace_left"):
-                yield Input(placeholder="Search contacts...", id="trace_search")
+                yield Input(placeholder="Search contacts...", id="trace_search", compact=True)
                 with VerticalScroll(id="trace_contacts"):
                     pass
             with Vertical(id="trace_right"):

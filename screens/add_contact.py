@@ -33,16 +33,16 @@ class AddContact(Vertical):
             with TabbedContent():
                 with TabPane("Add hashtag channel", id="add_hashtag_channel"):
                     yield Label("Name")
-                    yield Input(placeholder="channel name", id="hashtag_name", classes="input")
+                    yield Input(placeholder="channel name", id="hashtag_name", classes="input", compact=True)
                     yield Rule()
                     yield Button("Add", id="hashtag_submit", variant="primary", compact=True, disabled=not self.client.connected)
                     yield Button("Cancel", classes="cancel", compact=True)
 
                 with TabPane("Add private channel", id="add_private_channel"):
                     yield Label("Name")
-                    yield Input(placeholder="channel name", id="private_name", classes="input")
+                    yield Input(placeholder="channel name", id="private_name", classes="input", compact=True)
                     yield Label("Channel key")
-                    yield Input(placeholder="32-character hex public key", id="private_secret_key", classes="input")
+                    yield Input(placeholder="32-character hex public key", id="private_secret_key", classes="input", compact=True)
                     yield Button("Generate secret", id="private_generate", variant="primary", compact=True)
                     yield Rule()
                     yield Button("Add", id="private_submit", variant="primary", compact=True, disabled=not self.client.connected)
@@ -50,9 +50,9 @@ class AddContact(Vertical):
 
                 with TabPane("Add contact", id="pane_add_contact"):
                     yield Label("Name")
-                    yield Input(placeholder="Contact name", id="contact_name", classes="input")
+                    yield Input(placeholder="Contact name", id="contact_name", classes="input", compact=True)
                     yield Label("Public key")
-                    yield Input(placeholder="64-character hex public key", id="contact_pubkey", classes="input")
+                    yield Input(placeholder="64-character hex public key", id="contact_pubkey", classes="input", compact=True)
                     yield Label("Type")
                     yield Select(contact_types, id="contact_type", classes="input",value="client", compact=True)
                     yield Rule()

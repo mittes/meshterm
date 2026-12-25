@@ -14,10 +14,33 @@ from screens.trace import Trace
 from interface_modules.sidebar import MeshSidebar
 
 from textual.app import App, ComposeResult
+from textual.theme import Theme
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import RichLog,Input, Button, Static, Collapsible, Label, TabbedContent, TabPane, Pretty
 
-
+matrix_theme = Theme(
+    name="matrix",
+    primary="#00FF41",      # Klassisk Matrix-fosforgrön
+    secondary="#008F11",    # Mörkare digitalgrön
+    accent="#39FF14",       # Neongrön för fokus och markeringar
+    foreground="#00FF41",   # Grön standardtext
+    background="#050805",   # Nästan kolsvart med en uns grönt
+    surface="#0A140A",      # Mörkgrön yta för containrar/kort
+    panel="#102110",        # Något ljusare paneler och sidofält
+    boost="#003B00",        # Subtil highlight-bakgrund
+    success="#00FF41",
+    warning="#ADFF2F",      # Gulgrön varning
+    error="#FF3131",        # Kontrasterande rött för fel
+    dark=True,
+    variables={
+        "block-cursor-background": "#00FF41",
+        "block-cursor-foreground": "#050805",
+        "border": "#008F11",
+        "border-blurred": "#003B00",
+        "footer-key-foreground": "#39FF14",
+        "input-selection-background": "#008F11 50%",
+    },
+)
 
 
 class MeshHeader(Horizontal):
@@ -113,6 +136,7 @@ class MeshTerm(App):
                 pass
 
     async def on_mount(self):
+        self.register_theme(matrix_theme)
         self.client.on_status = self.update_connection_status
         await self.client.start()
 

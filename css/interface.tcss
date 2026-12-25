@@ -1,33 +1,49 @@
-/* The app shell: header (MeshHeader) and main area (MeshMain). */
-
 MeshHeader {
     height: 1;
     width: 100%;
     background: $boost;
     padding: 0;
 }
-
-.title {
+MeshHeader .title {
     width: 1fr;
     text-style: bold;
     /* Clicking the title opens the command palette. */
     pointer: pointer;
 }
 
-.status {
+MeshHeader .status {
     width: 30;
     text-align: right;
 }
 
-#Button_settings{
-    
+MeshSidebar {
+    width: 30;
+    height: 100%;
+    background: $boost;
 }
 
-MeshMain {
-    width: 1fr;
+MeshSidebar Button{
+    width: 100%;
+}
+MeshSidebar Collapsible{
+    padding: 0;
+    margin-top:0;
+    border-top: none; 
+}
+MeshSidebar Collapsible > CollapsibleTitle {
+    padding: 0;
+}
+MeshSidebar Collapsible > Contents{
+    padding: 0;
+}
+MeshSidebar Collapsible Vertical{
+    height: auto;
 }
 
-/* The debug log lives in MeshMain — control its width there instead of globally. */
-MeshMain RichLog {
-    width: 1fr;
+MeshSidebar #channel-list Button,
+MeshSidebar #contact-list Button,
+MeshSidebar #repeater-list Button {
+    width: 30;
+    content-align: left middle;
+    text-align: left;
 }

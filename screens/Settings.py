@@ -111,11 +111,8 @@ class Settings(VerticalScroll):
         yield Input(placeholder="128-character hex private key", id="par_private", classes="fullWidth", compact=True)
         yield Label("")
         yield Button("Set private and reboot", id="Save_private", classes="button", compact=True, disabled=not self.client.connected)
-        yield Label("")
         yield Button("generate random private and reboot", id="generate_private", classes="button", compact=True, disabled=not self.client.connected)
-        yield Label("")
         yield Button("export private key to clipboard", id="export_private", classes="button", compact=True, disabled=not self.client.connected)
-        yield Static("", id="private_status")
         yield Label("")
 
         # Radio Parameters and Device Info sit side by side.
@@ -171,6 +168,7 @@ class Settings(VerticalScroll):
                     "Share position in adverts",
                     id="pos_share",
                     value=bool(self.client.node_info.get("adv_loc_policy")),
+                    compact=True,
                 ),
                 Label(""),
                 Label("Path hash size"),
@@ -187,8 +185,8 @@ class Settings(VerticalScroll):
                 Input(placeholder="3-168 (empty = keep current)", id="adv_interval", compact=True),
                 Label("Zero-hop advert interval (min)"),
                 Input(placeholder="60-240 (empty = keep current)", id="zero_hop_interval", compact=True),
+                Label(""),
                 Button("Save", id="save_settings", classes="button", compact=True, disabled=not self.client.connected),
-                Static("", id="save_status"),
                 classes="settings_column",
             ),
             Vertical(
@@ -352,16 +350,15 @@ class Settings(VerticalScroll):
 
     @on(Button.Pressed, "#save_settings")
     async def save_settings(self, event: Button.Pressed) -> None:
-        status = self.query_one("#save_status", Static)
 
         if not self.client.connected or self.client.mc is None:
-            status.update("[red]Not connected[/red]")
+            self.notify("[red]Not connected[/red]")
             return
 
         name = self.query_one("#par_name", Input).value.strip()
         name_len = len(name.encode("utf-8"))
         if not name or name_len > 31:
-            status.update(f"[red]Radio name must be 1-31 bytes (got {name_len})[/red]")
+            self.notify(f"[red]Radio name must be 1-31 bytes (got {name_len})[/red]")
             return
 
         try:
@@ -371,26 +368,26 @@ class Settings(VerticalScroll):
             cr = int(self.query_one("#par_cr", Input).value)
             tx = int(self.query_one("#par_tx", Input).value)
         except ValueError:
-            status.update("[red]Radio parameters must be numbers[/red]")
+            self.notify("[red]Radio parameters must be numbers[/red]")
             return
 
         if not 300 <= freq <= 1000:
-            status.update("[red]Frequency must be 300-1000 MHz[/red]")
+            self.notify("[red]Frequency must be 300-1000 MHz[/red]")
             return
         if not 5 <= bw <= 1000:
-            status.update("[red]Bandwidth must be 5-1000 kHz[/red]")
+            self.notify("[red]Bandwidth must be 5-1000 kHz[/red]")
             return
         if not 5 <= sf <= 12:
-            status.update("[red]Spreading factor must be 5-12[/red]")
+            self.notify("[red]Spreading factor must be 5-12[/red]")
             return
         if not 5 <= cr <= 8:
-            status.update("[red]Coding rate must be 5-8[/red]")
+            self.notify("[red]Coding rate must be 5-8[/red]")
             return
 
         max_tx = self.client.node_info.get("max_tx_power")
         if tx < 0 or (max_tx is not None and tx > max_tx):
             limit = f"0-{max_tx}" if max_tx is not None else ">= 0"
-            status.update(f"[red]TX power must be {limit} dBm[/red]")
+            self.notify(f"[red]TX power must be {limit} dBm[/red]")
             return
 
         # --- Extra settings (all optional; applied after the radio params) ---
@@ -412,14 +409,14 @@ class Settings(VerticalScroll):
                 lat = float(lat_raw)
                 lon = float(lon_raw)
             except ValueError:
-                status.update("[red]Latitude/longitude must be numbers[/red]")
+                self.notify("[red]Latitude/longitude must be numbers[/red]")
                 return
             if not -90 <= lat <= 90 or not -180 <= lon <= 180:
-                status.update("[red]Latitude must be -90..90, longitude -180..180[/red]")
+                self.notify("[red]Latitude must be -90..90, longitude -180..180[/red]")
                 return
 
         if scope and len(scope.encode("utf-8")) >= 31:
-            status.update("[red]Region scope must be under 31 bytes[/red]")
+            self.notify("[red]Region scope must be under 31 bytes[/red]")
             return
 
         adv_hours = zh_min = None
@@ -427,24 +424,24 @@ class Settings(VerticalScroll):
             try:
                 adv_hours = int(adv_raw)
             except ValueError:
-                status.update("[red]Flood advert interval must be whole hours[/red]")
+                self.notify("[red]Flood advert interval must be whole hours[/red]")
                 return
             if not 3 <= adv_hours <= 168:
-                status.update("[red]Flood advert interval must be 3-168 hours[/red]")
+                self.notify("[red]Flood advert interval must be 3-168 hours[/red]")
                 return
         if zh_raw:
             try:
                 zh_min = int(zh_raw)
             except ValueError:
-                status.update("[red]Zero-hop interval must be whole minutes[/red]")
+                self.notify("[red]Zero-hop interval must be whole minutes[/red]")
                 return
             if not 60 <= zh_min <= 240:
-                status.update("[red]Zero-hop interval must be 60-240 minutes[/red]")
+                self.notify("[red]Zero-hop interval must be 60-240 minutes[/red]")
                 return
 
         ok = await self.client.save_radio_settings(name, freq, bw, sf, cr, tx)
         if not ok:
-            status.update("[red]Save failed[/red]")
+            self.notify("[red]Save failed[/red]")
             return
 
         failures = []
@@ -471,9 +468,9 @@ class Settings(VerticalScroll):
                 failures.append("zero-hop interval")
 
         if failures:
-            status.update(f"[red]Radio saved, but failed: {', '.join(failures)}[/red]")
+            self.notify(f"[red]Radio saved, but failed: {', '.join(failures)}[/red]")
         else:
-            status.update("[green]Saved[/green]")
+            self.notify("[green]Saved[/green]")
 
     def _reset_confirm(self) -> None:
         if self._confirm_btn is not None:
@@ -490,10 +487,9 @@ class Settings(VerticalScroll):
         await self._handle_private(event, generate=True)
 
     async def _handle_private(self, event: Button.Pressed, generate: bool) -> None:
-        status = self.query_one("#private_status", Static)
 
         if not self.client.connected or self.client.mc is None:
-            status.update("[red]Not connected[/red]")
+            self.notify("[red]Not connected[/red]")
             return
 
         if generate:
@@ -504,7 +500,7 @@ class Settings(VerticalScroll):
                 if len(bytes.fromhex(key)) != 64:
                     raise ValueError
             except ValueError:
-                status.update("[red]Private key must be 128 hex characters[/red]")
+                self.notify("[red]Private key must be 128 hex characters[/red]")
                 return
 
         # First click asks for confirmation, second click performs it
@@ -512,7 +508,7 @@ class Settings(VerticalScroll):
             self._reset_confirm()
             self._confirm_btn = (event.button, event.button.label)
             event.button.label = "Sure?"
-            status.update("[yellow]Click again to set key and reboot[/yellow]")
+            self.notify("[yellow]Click again to set key and reboot[/yellow]")
             self.set_timer(3.0, self._reset_confirm)
             return
 
@@ -521,36 +517,34 @@ class Settings(VerticalScroll):
         ok = await self.client.set_private_key(key)
         self.query_one("#par_private", Input).value = ""
         if ok:
-            status.update(f"[green]Key set - rebooting. Backup: {key}[/green]")
+            self.notify(f"[green]Key set - rebooting. Backup: {key}[/green]")
         else:
-            status.update("[red]Failed to set key[/red]")
+            self.notify("[red]Failed to set key[/red]")
 
     @on(Button.Pressed, "#copy_pubkey")
     async def copy_public_key(self, event: Button.Pressed) -> None:
-        status = self.query_one("#private_status", Static)
 
         pubkey = self.client.node_info.get("public_key")
         if not pubkey:
-            status.update("[red]No public key available[/red]")
+            self.notify("[red]No public key available[/red]")
             return
 
         self.app.copy_to_clipboard(pubkey)
-        status.update("[green]Public key copied to clipboard[/green]")
+        self.notify("[green]Public key copied to clipboard[/green]")
 
     @on(Button.Pressed, "#export_private")
     async def export_private(self, event: Button.Pressed) -> None:
-        status = self.query_one("#private_status", Static)
 
         if not self.client.connected or self.client.mc is None:
-            status.update("[red]Not connected[/red]")
+            self.notify("[red]Not connected[/red]")
             return
 
         key = await self.client.export_private_key()
         if key:
             self.app.copy_to_clipboard(key)
-            status.update("[green]Private key copied to clipboard[/green]")
+            self.notify("[green]Private key copied to clipboard[/green]")
         else:
-            status.update("[red]Export not available on device[/red]")
+            self.notify("[red]Export not available on device[/red]")
 
     @on(Button.Pressed, "#cleanup_data")
     async def cleanup_data(self) -> None:
@@ -558,13 +552,13 @@ class Settings(VerticalScroll):
         status = self.query_one("#cleanup_status", Static)
         store = self.client.store
         if store is None:
-            status.update("[red]Ingen lagring konfigurerad.[/red]")
+            self.notify("[red]Ingen lagring konfigurerad.[/red]")
             return
 
         # Without a connection the channel/contact tables are empty and every
         # stored item would look orphaned - refuse in that case.
         if not self.client.connected:
-            status.update("[red]Connect to the radio first.[/red]")
+            self.notify("[red]Connect to the radio first.[/red]")
             return
 
         valid = {KIND_CHANNEL: set(), KIND_CONTACT: set()}
@@ -579,7 +573,7 @@ class Settings(VerticalScroll):
 
         orphans = store.find_orphans(valid)
         if not orphans:
-            status.update("[green]No removed entries found.[/green]")
+            self.notify("[green]No removed entries found.[/green]")
             return
 
         lines = [
@@ -599,4 +593,4 @@ class Settings(VerticalScroll):
         for kind, key in orphans:
             store.delete_history(kind, key)
             store.remove_favorite(kind, key)
-        status.update(f"[green]Cleaned up {len(orphans)} entries.[/green]")
+        self.notify(f"[green]Cleaned up {len(orphans)} entries.[/green]")

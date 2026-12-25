@@ -1,56 +1,74 @@
-/* Shared resets: zero out margins/padding and borders so widgets
-   sit tightly. Loaded first — later files can
-   override per component. */
+/* Resets */
 
-
-Input {
-    height: 1;
-    border: none;
-}
-
-VerticalScroll {
-    margin: 0;
-    padding: 0;
-}
-
-Rule {
-    height: 1;
+Rule{
     margin: 0;
 }
 
-Collapsible {
+Checkbox,
+Checkbox:hover,
+Checkbox:focus,
+Checkbox:focus-within,
+Checkbox.-on,
+Checkbox.-on:hover,
+Checkbox.-on:focus {
+    background: $surface !important;
+    background-tint: transparent !important;
+}
+
+Checkbox > .toggle--label,
+Checkbox:hover > .toggle--label,
+Checkbox:focus > .toggle--label,
+Checkbox.-on > .toggle--label,
+Checkbox.-on:hover > .toggle--label,
+Checkbox.-on:focus > .toggle--label {
+    background: $surface !important;
+    background-tint: transparent !important;
+    text-style: none; /* Removes the underline/bold highlight when tabbed to */
+}
+
+Tooltip {
+    padding: 0 1;          /* Minimal vertical (0) and horizontal (1) padding */
+    border: none;          /* Remove default border if present */
+    max-width: 30;         /* Prevent wide sprawling text */
+    background: $surface;
+    color: $text;
+}
+
+/* Confirmation dialog (ConfirmDialog) */
+ConfirmDialog {
+    align: center middle;
+}
+
+#confirm-dialog {
+    width: 50;
+    height: auto;
+    max-height: 20;
+    padding: 1 2;
+    border: thick $error 50%;
+    background: $surface;
+}
+
+#confirm-message {
     width: 100%;
     height: auto;
-    margin: 0;
-    padding: 0;
-    margin-top: 1;
-    /* Textual's default border-top (hkey $background) looked like
-       padding-top above each title — remove it. */
-    border-top: none; 
+    content-align: center middle;
+    margin-bottom: 1;
 }
 
-CollapsibleTitle {
-    margin: 0;
-    padding: 0;
-}
-
-Collapsible > Contents {
-    margin: 0;
-    margin-left: 1;
-    padding: 0;
-}
-
-/* Tooltips: drop the default padding for a tight look. Keep the
-   default margin (1 0) — with zero margin the tooltip box covers
-   the cursor position, the hit-test finds the tooltip instead of
-   the hovered widget, and Textual immediately clears it. */
-Tooltip {
-    padding: 0;
-}
-
-Checkbox {
+#confirm-checkbox{
+    width: 100%;
+    content-align: center middle;
     border: none;
-    padding: 0;
-    margin: 0;
-    height: auto; /* Gör att den bara tar upp 1 rad istället för 3 */
+}
+
+#confirm-buttons {
+    width: 100%;
+    height: auto;
+    align: center middle;
+    margin-top: 1;
+}
+
+#confirm-buttons Button {
+    margin: 0 1;
+    min-width: 12;
 }

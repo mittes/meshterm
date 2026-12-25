@@ -1,10 +1,24 @@
-/* Chat screens (Channel_chat/Contact_chat): message lists and input. */
-
 #messages {
     align: left bottom; /* Makes the first messages appear at the bottom */
-    padding-right: 1;
+    padding-right: 0;
     padding-left: 1;
 }
+
+#messages_header{
+    align: right top;
+}
+
+#messages_header #header {
+    width: 1fr;
+}
+
+#messages_header #actionFavorite,
+#messages_header #actionSaveHistory,
+#messages_header #actionDelete{
+    margin-right: 1;
+}
+
+/* Own message row: [text][ack status][resend], right-aligned */
 
 #messages .chat_own {
     width: 1fr;
@@ -12,22 +26,18 @@
     margin-right:1;
 }
 
-/* Own message row: [text][ack status][resend], right-aligned */
 #messages .chat_own_row {
     width: 100%;
     align-horizontal: right;
     height: auto;
 }
-
 #messages .chat_status {
     width: auto;
     padding: 0 1;
 }
-
 #messages .chat_status_pending {
     color: $text-disabled;
 }
-
 #messages .chat_status_ok {
     color: $success;
 }
@@ -39,15 +49,14 @@
 #messages .chat_resend {
     min-width: 3;
     width: auto;
-    padding: 0 1;
-    margin: 0 0 0 1;
+    padding: 0 0;
+    margin: 0 0 0 0;
 }
-
 /* Repeater echo counter on own channel messages: ⟳ N */
 #messages .chat_echo {
     width: auto;
-    padding: 0 1;
-    margin: 0 0 0 1;
+    padding: 0 0;
+    margin: 0 0 0 0;
     color: $text-disabled;
 }
 
@@ -57,61 +66,4 @@
     color: $text-disabled;
     margin-top: 1;
     margin-bottom: 0;
-}
-
-.chatinput {
-    width: 100%;
-}
-
-Channel_chat #header {
-    width: 1fr;
-}
-
-Channel_chat #actionDelete {
-    width:3;
-    text-align: center;
-}
-
-Channel_chat #actionDelete:hover {
-    background: $error 20%;
-}
-
-Contact_chat HorizontalGroup {
-    align-horizontal: right;
-}
-
-HorizontalGroup Label{
-    padding-right: 1;
-}
-
-/* Confirmation dialog (ConfirmDialog) */
-ConfirmDialog {
-    align: center middle;
-}
-
-#confirm-dialog {
-    width: 50;
-    height: auto;
-    max-height: 20;
-    padding: 1 2;
-    border: thick $error 50%;
-    background: $surface;
-}
-
-#confirm-message {
-    width: 100%;
-    height: auto;
-    content-align: center middle;
-    margin-bottom: 1;
-}
-
-#confirm-buttons {
-    width: 100%;
-    height: auto;
-    align: center middle;
-}
-
-#confirm-buttons Button {
-    margin: 0 1;
-    min-width: 12;
 }

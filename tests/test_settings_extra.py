@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from meshcore_client import MeshCoreClient
 from interface import MeshTerm
 from screens.Settings import Settings as SettingsScreen
-from textual.widgets import Input, Select, Checkbox, Static
+from textual.widgets import Input, Select, Checkbox
 
 
 def install_recorders(client, calls):
@@ -34,25 +34,33 @@ def names(calls):
     return [c[0] for c in calls]
 
 
-async def settle(pilot, calls, status, stable=5):
+async def settle(pilot, calls, app, stable=5):
     """Wait until the save worker has finished.
 
     A fixed number of ``pilot.pause()`` calls is not enough: the handler
     awaits several client calls and each await yields to the event loop.
-    Instead we poll until the recorded calls and the status text have been
-    unchanged for ``stable`` consecutive checks.
+    Instead we poll until the recorded calls and the number of toast
+    notifications have been unchanged for ``stable`` consecutive checks.
     """
-    prev = (len(calls), str(status.render()))
+    prev = (len(calls), len(app._notifications))
     same = 0
     for _ in range(400):
         await pilot.pause()
         await asyncio.sleep(0.01)
-        cur = (len(calls), str(status.render()))
+        cur = (len(calls), len(app._notifications))
         same = same + 1 if cur == prev else 0
         prev = cur
         if same >= stable:
             return
     raise TimeoutError("save worker did not settle")
+
+
+def notif_text(app):
+    """Markup text of the most recent toast notification ("" if none)."""
+    notes = list(app._notifications)
+    if not notes:
+        return ""
+    return str(notes[-1].message)
 
 
 async def main():
@@ -99,7 +107,6 @@ async def main():
         await pilot.pause()
 
         settings = app.query_one(SettingsScreen)
-        status = settings.query_one("#save_status", Static)
 
         # --- 1. All new widgets exist ---
         for wid in ("#pos_source", "#pos_lat", "#pos_lon", "#pos_share",
@@ -120,8 +127,9 @@ async def main():
         settings.query_one("#region_scope", Input).value = "EU"
         settings.query_one("#adv_interval", Input).value = "48"
         settings.query_one("#zero_hop_interval", Input).value = "120"
+        app.clear_notifications()
         settings.query_one("#save_settings").press()
-        await settle(pilot, calls, status)
+        await settle(pilot, calls, app)
 
         assert names(calls) == [
             "save_radio_settings",
@@ -139,13 +147,14 @@ async def main():
         assert calls[4] == ("set_default_flood_scope", "EU")
         assert calls[5] == ("set_flood_advert_interval", 48)
         assert calls[6] == ("set_zero_hop_interval", 120)
-        assert "Saved" in status.render().plain if hasattr(status.render(), "plain") else True
+        assert "Saved" in notif_text(app)
 
         # --- 3. GPS source syncs instead of writing manual coords ---
         calls.clear()
         settings.query_one("#pos_source", Select).value = "gps"
+        app.clear_notifications()
         settings.query_one("#save_settings").press()
-        await settle(pilot, calls, status)
+        await settle(pilot, calls, app)
         assert "sync_position_from_gps" in names(calls)
         assert "set_position" not in names(calls)
 
@@ -158,8 +167,9 @@ async def main():
         settings.query_one("#region_scope", Input).value = ""
         settings.query_one("#adv_interval", Input).value = ""
         settings.query_one("#zero_hop_interval", Input).value = ""
+        app.clear_notifications()
         settings.query_one("#save_settings").press()
-        await settle(pilot, calls, status)
+        await settle(pilot, calls, app)
         assert names(calls) == ["save_radio_settings", "set_advert_location"], \
             f"unexpected calls: {names(calls)}"
 
@@ -167,31 +177,35 @@ async def main():
         calls.clear()
         settings.query_one("#pos_lat", Input).value = "abc"
         settings.query_one("#pos_lon", Input).value = "18.0"
+        app.clear_notifications()
         settings.query_one("#save_settings").press()
-        await settle(pilot, calls, status)
+        await settle(pilot, calls, app)
         assert calls == [], f"no calls expected, got {calls}"
-        assert "numbers" in str(status.render())
+        assert "numbers" in notif_text(app)
 
         settings.query_one("#pos_lat", Input).value = "91"
         settings.query_one("#pos_lon", Input).value = "18.0"
+        app.clear_notifications()
         settings.query_one("#save_settings").press()
-        await settle(pilot, calls, status)
+        await settle(pilot, calls, app)
         assert calls == []
-        assert "-90..90" in str(status.render())
+        assert "-90..90" in notif_text(app)
 
         settings.query_one("#pos_lat", Input).value = ""
         settings.query_one("#adv_interval", Input).value = "2"
+        app.clear_notifications()
         settings.query_one("#save_settings").press()
-        await settle(pilot, calls, status)
+        await settle(pilot, calls, app)
         assert calls == []
-        assert "3-168" in str(status.render())
+        assert "3-168" in notif_text(app)
 
         settings.query_one("#adv_interval", Input).value = ""
         settings.query_one("#zero_hop_interval", Input).value = "30"
+        app.clear_notifications()
         settings.query_one("#save_settings").press()
-        await settle(pilot, calls, status)
+        await settle(pilot, calls, app)
         assert calls == []
-        assert "60-240" in str(status.render())
+        assert "60-240" in notif_text(app)
 
         # --- 6. Partial failure is reported ---
         calls.clear()
@@ -204,10 +218,11 @@ async def main():
         client.set_position = fail_position
         settings.query_one("#pos_lat", Input).value = "59.0"
         settings.query_one("#pos_lon", Input).value = "18.0"
+        app.clear_notifications()
         settings.query_one("#save_settings").press()
-        await settle(pilot, calls, status)
-        assert "Radio saved, but failed" in str(status.render())
-        assert "position" in str(status.render())
+        await settle(pilot, calls, app)
+        assert "Radio saved, but failed" in notif_text(app)
+        assert "position" in notif_text(app)
 
         print("SETTINGS EXTRA FIELDS: ALL OK")
 

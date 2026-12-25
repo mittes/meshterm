@@ -322,7 +322,7 @@ class Channel_chat(VerticalScroll):
 
     def compose(self) -> ComposeResult:
 
-        with HorizontalGroup():
+        with HorizontalGroup(id="messages_header"):
             yield Label(f"Secret: ", id="header")
             if self.client.store is not None:
                 fav = Label("[yellow]☆[/yellow]", id="actionFavorite")

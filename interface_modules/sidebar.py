@@ -2,14 +2,14 @@ import asyncio
 
 from textual import on
 from textual.app import ComposeResult
-from textual.containers import VerticalScroll
+from textual.containers import Vertical,VerticalScroll
 from textual.css.query import NoMatches
 from textual.widget import MountError
 from textual.widgets import Button,Input,Collapsible,RichLog,Rule
 
 from storage import KIND_CHANNEL, KIND_CONTACT, channel_fingerprint
 
-class MeshSidebar(VerticalScroll):
+class MeshSidebar(Vertical):
     """Left sidebar with a search field and collapsible channel/contact/repeater lists.
 
     The lists are rendered from the client's in-memory state. Timers keep that
@@ -50,12 +50,13 @@ class MeshSidebar(VerticalScroll):
             classes="input",
             compact=True
         )
-        with Collapsible(title="channels", collapsed=False,):
-            yield VerticalScroll(id="channel-list")
-        with Collapsible(title="contacts", collapsed=False,):
-            yield VerticalScroll(id="contact-list")
-        with Collapsible(title="repeaters", collapsed=False,):
-            yield VerticalScroll(id="repeater-list")
+        with VerticalScroll():
+            with Collapsible(title="channels", collapsed=False,):
+                yield Vertical(id="channel-list")
+            with Collapsible(title="contacts", collapsed=False,):
+                yield Vertical(id="contact-list")
+            with Collapsible(title="repeaters", collapsed=False,):
+                yield Vertical(id="repeater-list")
 
     def on_mount(self) -> None:
         # First render shortly after start, then keep the lists fresh.
@@ -77,7 +78,7 @@ class MeshSidebar(VerticalScroll):
         query = self.query_one("#search", Input).value.strip().lower()
         return not query or query in name.lower()
 
-    async def _apply_rows(self, container: VerticalScroll, rows, cache) -> None:
+    async def _apply_rows(self, container: Vertical, rows, cache) -> None:
         """Patch `container` so it shows `rows`, reusing cached buttons.
 
         `rows` is a list of (key, label, name, classes) tuples in the desired
@@ -108,7 +109,7 @@ class MeshSidebar(VerticalScroll):
             if not self.is_attached:
                 return
             try:
-                container = self.query_one("#channel-list", VerticalScroll)
+                container = self.query_one("#channel-list", Vertical)
 
                 store = self.client.store
                 fav_channels = set(store.favorite_keys()[KIND_CHANNEL]) if store else set()
@@ -147,8 +148,8 @@ class MeshSidebar(VerticalScroll):
             if not self.is_attached:
                 return
             try:
-                contacts_list = self.query_one("#contact-list", VerticalScroll)
-                repeaters_list = self.query_one("#repeater-list", VerticalScroll)
+                contacts_list = self.query_one("#contact-list", Vertical)
+                repeaters_list = self.query_one("#repeater-list", Vertical)
 
                 store = self.client.store
                 fav_contacts = set(store.favorite_keys()[KIND_CONTACT]) if store else set()
