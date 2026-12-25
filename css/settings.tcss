@@ -30,9 +30,12 @@
     background: $warning;
     color: $background;
 }
-
+#settings Horizontal{
+    width:1fr;
+}
 #settings Horizontal Input {
     margin: 0;
+    margin-left: 1;
     width: 1fr;
 }
 
@@ -56,13 +59,31 @@
     padding: 1;
 }
 
+/* Radio Parameters and Device Info side by side. */
+#settings #settings_columns {
+    width: 100%;
+    height: auto;
+}
+
+#settings .settings_column {
+    width: 1fr;
+    height: auto;
+    padding: 0 1;
+}
+
+#settings #device_info {
+    width: 100%;
+    height: auto;
+    margin-left: 1;
+}
+
 /* The port dropdown button next to Input#port. The id beats the
    #settings Button min-width:25 rule, so no !important needed. */
 #settings #port_list {
-    width: 4;
-    min-width: 4;
+    width: 3;
+    min-width: 3;
     margin-left: 0;
-    margin-right: 1;
+    margin-right: 0;
 }
 
 /* Port picker modal (PortPicker) */

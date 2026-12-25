@@ -118,49 +118,56 @@ class Settings(VerticalScroll):
         yield Static("", id="private_status")
         yield Label("")
 
-        yield Label("[b]Radio Parameters[/b]")
-        yield Rule()
-        
-        yield Label("Radio Name")
-        yield Input(self.client.node_info.get("name"), id="par_name", compact=True)
-        yield Label("")
-        yield Label("Presets")
-        yield Select([], prompt="Loading presets…", id="presets", compact=True, allow_blank=True)
+        # Radio Parameters and Device Info sit side by side.
         yield Horizontal(
             Vertical(
-                Label("Frequency (MHz)"),
-                Input(str(self.client.node_info.get("radio_freq")), id="par_freq", compact=True),
+                Label("[b]Radio Parameters[/b]"),
+                Rule(),
+                Label("Radio Name"),
+                Input(self.client.node_info.get("name"), id="par_name", compact=True),
                 Label(""),
-                Label("Spreading Factor"),
-                Input(str(self.client.node_info.get("radio_sf")), id="par_sf", compact=True),
-                Label(""),
-                Label("TX Power (dBm)"),
-                Input(str(self.client.node_info.get("tx_power")), id="par_tx", compact=True),
-                Label(""),
-                classes="parameter_column",
+                Label("Presets"),
+                Select([], prompt="Loading presets…", id="presets", compact=True, allow_blank=True),
+                Horizontal(
+                    Vertical(
+                        Label("Frequency (MHz)"),
+                        Input(str(self.client.node_info.get("radio_freq")), id="par_freq", compact=True),
+                        Label(""),
+                        Label("Spreading Factor"),
+                        Input(str(self.client.node_info.get("radio_sf")), id="par_sf", compact=True),
+                        Label(""),
+                        Label("TX Power (dBm)"),
+                        Input(str(self.client.node_info.get("tx_power")), id="par_tx", compact=True),
+                        Label(""),
+                        classes="parameter_column",
+                    ),
+                    Vertical(
+                        Label("Bandwidth (kHz)"),
+                        Input(str(self.client.node_info.get("radio_bw")), id="par_bw", compact=True),
+                        Label(""),
+                        Label("Coding Rate"),
+                        Input(str(self.client.node_info.get("radio_cr")), id="par_cr", compact=True),
+                        Label(""),
+                        Label("Max TX Power"),
+                        Input(str(self.client.node_info.get("max_tx_power")), id="par_maxTX", compact=True, disabled=True),
+                        Label(""),
+                        classes="parameter_column",
+                    ),
+                    id="radio_parameters",
+                ),
+                Button("Save", id="save_settings", classes="button", compact=True, disabled=not self.client.connected),
+                Static("", id="save_status"),
+                classes="settings_column",
             ),
             Vertical(
-                Label("Bandwidth (kHz)"),
-                Input(str(self.client.node_info.get("radio_bw")), id="par_bw", compact=True),
-                Label(""),
-                Label("Coding Rate"),
-                Input(str(self.client.node_info.get("radio_cr")), id="par_cr", compact=True),
-                Label(""),
-                Label("Max TX Power"),
-                Input(str(self.client.node_info.get("max_tx_power")), id="par_maxTX", compact=True, disabled=True),
-                Label(""),
-                classes="parameter_column",
+                Label("[b]Device Info[/b]"),
+                Rule(),
+                Static(self._device_info_text(), id="device_info"),
+                Button("Refresh", id="refresh_device_info", classes="button", compact=True, disabled=not self.client.connected),
+                classes="settings_column",
             ),
-            id="radio_parameters",
+            id="settings_columns",
         )
-        yield Button("Save", id="save_settings", classes="button", compact=True, disabled=not self.client.connected)
-        yield Static("", id="save_status")
-        yield Label("")
-
-        yield Label("[b]Device Info[/b]")
-        yield Rule()
-        yield Static(self._device_info_text(), id="device_info")
-        yield Button("Refresh", id="refresh_device_info", classes="button", compact=True, disabled=not self.client.connected)
         yield Label("")
 
         yield Label("[b]Data[/b]")
