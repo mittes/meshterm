@@ -1,6 +1,9 @@
 
+import asyncio
 import hashlib
+import json
 import secrets
+import urllib.request
 
 import serial.tools.list_ports
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -15,11 +18,29 @@ from screens.confirm_dialog import ConfirmDialog
 from screens.port_picker import PortPicker
 from storage import channel_fingerprint, KIND_CHANNEL, KIND_CONTACT, update_config
 
-Presets = [
-    ("Option A", "a"),
-    ("Option B", "b"),
-    ("Option C", "c"),
-]
+PRESETS_URL = "https://api.meshcore.nz/api/v1/config"
+
+def _fetch_presets() -> list[dict]:
+    """Community-suggested regional radio presets, fetched live from the
+    MeshCore API. Returns [] on any error so the UI degrades gracefully."""
+    try:
+        req = urllib.request.Request(PRESETS_URL, headers={"User-Agent": "meshterm"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        entries = data["config"]["suggested_radio_settings"]["entries"]
+        return [
+            {
+                "title": e["title"],
+                "description": e.get("description", ""),
+                "frequency": e["frequency"],
+                "spreading_factor": e["spreading_factor"],
+                "bandwidth": e["bandwidth"],
+                "coding_rate": e["coding_rate"],
+            }
+            for e in entries
+        ]
+    except Exception:
+        return []
 
 def _port_options() -> list[str]:
     """Detected serial ports, excluding virtual /dev/ttyS* ports."""
@@ -61,6 +82,7 @@ class Settings(VerticalScroll):
         super().__init__()
         self.client = client
         self._confirm_btn = None
+        self._presets: list[dict] = []
 
     def compose(self) -> ComposeResult:
 
@@ -103,7 +125,7 @@ class Settings(VerticalScroll):
         yield Input(self.client.node_info.get("name"), id="par_name", compact=True)
         yield Label("")
         yield Label("Presets")
-        yield Select(Presets, prompt="Choose an option", compact=True)
+        yield Select([], prompt="Loading presets…", id="presets", compact=True, allow_blank=True)
         yield Horizontal(
             Vertical(
                 Label("Frequency (MHz)"),
@@ -147,6 +169,36 @@ class Settings(VerticalScroll):
         yield Button("Clean up orphaned data", id="cleanup_data", classes="button", compact=True)
         yield Static("", id="cleanup_status")
         yield Label("")
+
+    def on_mount(self) -> None:
+        # Fetch community presets in the background so the UI never blocks.
+        self.run_worker(self._load_presets(), exclusive=True)
+
+    async def _load_presets(self) -> None:
+        presets = await asyncio.to_thread(_fetch_presets)
+        select = self.query_one("#presets", Select)
+        if not presets:
+            select.set_options([])
+            select.prompt = "Presets unavailable"
+            return
+        options = [
+            (f"{p['title']} — {p['description']}", i)
+            for i, p in enumerate(presets)
+        ]
+        self._presets = presets
+        select.set_options(options)
+        select.prompt = "Choose a preset"
+
+    @on(Select.Changed, "#presets")
+    def apply_preset(self, event: Select.Changed) -> None:
+        """Fill the radio parameter fields with the selected preset's values."""
+        if event.value is Select.BLANK:
+            return
+        preset = self._presets[event.value]
+        self.query_one("#par_freq", Input).value = str(preset["frequency"])
+        self.query_one("#par_sf", Input).value = str(preset["spreading_factor"])
+        self.query_one("#par_bw", Input).value = str(preset["bandwidth"])
+        self.query_one("#par_cr", Input).value = str(preset["coding_rate"])
 
     def _device_info_text(self) -> str:
         """Render the device info payload (queried on connect) as text."""
