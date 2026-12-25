@@ -212,6 +212,43 @@ class Settings(VerticalScroll):
     def on_mount(self) -> None:
         # Fetch community presets in the background so the UI never blocks.
         self.run_worker(self._load_presets(), exclusive=True)
+        if self.client.connected:
+            # Pre-fill the position/advert fields with the radio's current
+            # values, also in the background.
+            self.run_worker(self._fetch_radio_settings())
+
+    async def _fetch_radio_settings(self) -> None:
+        """Fill path hash, region scope, advert intervals and position with
+        the values the radio currently reports. Fields the radio cannot
+        report are left untouched ('empty = keep current' semantics)."""
+        try:
+            vals = await self.client.get_current_settings()
+        except Exception:
+            return
+        if not vals:
+            return
+
+        if "path_hash" in vals:
+            try:
+                self.query_one("#path_hash", Select).value = int(vals["path_hash"])
+            except Exception:
+                pass
+
+        if vals.get("flood_scope"):
+            self.query_one("#region_scope", Input).value = vals["flood_scope"]
+
+        if "flood_advert_interval" in vals:
+            self.query_one("#adv_interval", Input).value = str(vals["flood_advert_interval"])
+
+        if "zero_hop_interval" in vals:
+            self.query_one("#zero_hop_interval", Input).value = str(vals["zero_hop_interval"])
+
+        if "advert_loc_share" in vals:
+            self.query_one("#pos_share", Checkbox).value = vals["advert_loc_share"]
+
+        if "lat" in vals and "lon" in vals:
+            self.query_one("#pos_lat", Input).value = f"{vals['lat']:.6f}".rstrip("0").rstrip(".")
+            self.query_one("#pos_lon", Input).value = f"{vals['lon']:.6f}".rstrip("0").rstrip(".")
 
     async def _load_presets(self) -> None:
         presets = await asyncio.to_thread(_fetch_presets)

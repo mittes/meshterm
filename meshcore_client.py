@@ -845,6 +845,94 @@ class MeshCoreClient:
             return False
         return True
 
+    async def _get_cli_value(self, cmd):
+        """Run a firmware CLI command and return the reply value.
+
+        The firmware answers 'get ...' commands with a CLI_REPLY whose
+        text is '> value' (an unknown command answers 'unknown config:
+        ...' without the '> ' prefix, which is treated as no value).
+        Returns None on error, timeout or offline.
+        """
+        if self.mc is None or not self.connected:
+            return None
+        try:
+            res = await self.mc.commands.run_cli_command(cmd)
+            if res.type == EventType.ERROR:
+                return None
+            text = (res.payload or {}).get("text", "")
+        except Exception:
+            return None
+        text = text.strip()
+        if not text.startswith(">"):
+            return None
+        text = text[1:].strip()
+        return text or None
+
+    async def get_current_settings(self):
+        """Read the radio's current values for the Settings screen fields.
+
+        Returns a dict with any of:
+            path_hash             int 0-2 (device query payload)
+            flood_scope           str   (empty/absent when no scope is set)
+            flood_advert_interval int   hours   (CLI 'get flood.advert.interval')
+            zero_hop_interval     int   minutes (CLI 'get advert.interval')
+            advert_loc_share      bool  (CLI 'get advert.loc')
+            lat / lon             float (CLI 'get lat' / 'get lon')
+        Values the radio cannot report are simply absent, so callers can
+        keep their 'empty = unchanged' semantics.
+        """
+        out = {}
+        if self.mc is None or not self.connected:
+            return out
+
+        # Path hash size comes from the device query payload.
+        try:
+            out["path_hash"] = await self.mc.commands.get_path_hash_mode()
+        except Exception:
+            pass
+
+        # Default flood scope: an empty payload means no scope is set.
+        try:
+            res = await self.mc.commands.get_default_flood_scope()
+            if res.type != EventType.ERROR:
+                scope = (res.payload or {}).get("scope_name") or ""
+                if scope:
+                    out["flood_scope"] = scope
+        except Exception:
+            pass
+
+        # The rest are firmware CLI 'get' commands replying '> value'.
+        v = await self._get_cli_value("get flood.advert.interval")
+        if v is not None:
+            try:
+                out["flood_advert_interval"] = int(v)
+            except ValueError:
+                pass
+
+        v = await self._get_cli_value("get advert.interval")
+        if v is not None:
+            try:
+                out["zero_hop_interval"] = int(v)
+            except ValueError:
+                pass
+
+        v = await self._get_cli_value("get advert.loc")
+        if v is not None:
+            out["advert_loc_share"] = v.lower() == "share"
+
+        # Stored coordinates; 0/0 means the radio has no position set.
+        lat = await self._get_cli_value("get lat")
+        lon = await self._get_cli_value("get lon")
+        try:
+            lat_f, lon_f = float(lat), float(lon)
+        except (TypeError, ValueError):
+            lat_f = lon_f = None
+        if lat_f is not None and not (lat_f == 0 and lon_f == 0):
+            out["lat"] = lat_f
+            out["lon"] = lon_f
+
+        return out
+
     async def set_position(self, lat, lon):
         """Set the node's manual coordinates in degrees."""
         if self.mc is None or not self.connected:
