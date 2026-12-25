@@ -110,6 +110,10 @@ meshterm/
 - Repeater passwords and private keys are kept in memory only and never written to disk.
 - Styling lives in `.tcss` files under `css/`, loaded in order by `MeshTerm.CSS_PATH`.
 
+## AI-generated code
+
+Most of the code in this project was generated with AI assistance (LLM-based coding agents) and reviewed/tested by a human. Treat it accordingly: verify anything you rely on before using it in production.
+
 ## License
 
 This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
