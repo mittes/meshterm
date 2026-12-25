@@ -132,7 +132,8 @@ class MeshTerm(App):
                     id="settings"
                 )
                 await tabs.add_pane(new_pane)
-                tabs.active = "settings"
+            # Also switch to the tab if it is already open.
+            tabs.active = "settings"
 
         if event.button.id == "trace":
             tabs = self.query_one(TabbedContent)
@@ -144,7 +145,8 @@ class MeshTerm(App):
                     id=tab_id
                 )
                 await tabs.add_pane(new_pane)
-                tabs.active = tab_id
+            # Also switch to the tab if it is already open.
+            tabs.active = tab_id
 
         if event.button.id == "add":
             tabs = self.query_one(TabbedContent)
@@ -156,7 +158,8 @@ class MeshTerm(App):
                     id=tab_id
                 )
                 await tabs.add_pane(new_pane)
-                tabs.active = tab_id
+            # Also switch to the tab if it is already open.
+            tabs.active = tab_id
 
         if "channel_click" in event.button.classes:
             tabs = self.query_one(TabbedContent)
