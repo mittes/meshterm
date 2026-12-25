@@ -94,6 +94,16 @@ async def main():
             check("spreading factor updated",
                   settings.query_one("#par_sf").value == "7")
 
+            # Regression: choosing the blank entry after a real selection
+            # must not crash and must not alter the fields.
+            settings.post_message(Select.Changed(select, Select.NULL))
+            await pilot.pause()
+            await pilot.pause()
+            check("blank selection ignored (no crash)", True)
+            check("fields unchanged after blank selection",
+                  settings.query_one("#par_freq").value == "869.850"
+                  and settings.query_one("#par_sf").value == "7")
+
         # --- Offline path: _fetch_presets degrades to [] -> graceful UI ---
         settings_mod._fetch_presets = lambda: []
 

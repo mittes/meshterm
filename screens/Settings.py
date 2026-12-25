@@ -192,7 +192,9 @@ class Settings(VerticalScroll):
     @on(Select.Changed, "#presets")
     def apply_preset(self, event: Select.Changed) -> None:
         """Fill the radio parameter fields with the selected preset's values."""
-        if event.value is Select.BLANK:
+        # Preset values are ints; blank/placeholder selections arrive as
+        # Select.NULL (NoSelection) or Select.BLANK ('') and must be ignored.
+        if not isinstance(event.value, int):
             return
         preset = self._presets[event.value]
         self.query_one("#par_freq", Input).value = str(preset["frequency"])
