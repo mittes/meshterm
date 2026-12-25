@@ -2,6 +2,7 @@
 import hashlib
 import secrets
 
+import serial.tools.list_ports
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
@@ -11,13 +12,27 @@ from textual.widgets import Label,Input,Button,Rule,Pretty,Select,Static
 from textual.containers import VerticalScroll,Horizontal,Vertical
 
 from screens.confirm_dialog import ConfirmDialog
-from storage import channel_fingerprint, KIND_CHANNEL, KIND_CONTACT
+from screens.port_picker import PortPicker
+from storage import channel_fingerprint, KIND_CHANNEL, KIND_CONTACT, update_config
 
 Presets = [
     ("Option A", "a"),
     ("Option B", "b"),
     ("Option C", "c"),
 ]
+
+def _port_options() -> list[str]:
+    """Detected serial ports, excluding virtual /dev/ttyS* ports."""
+    ports = []
+    try:
+        for info in serial.tools.list_ports.comports():
+            device = info.device
+            if device.startswith("/dev/ttyS"):
+                continue
+            ports.append(device)
+    except Exception:
+        pass
+    return sorted(ports)
 
 def _generate_expanded_key() -> str:
     """Generates a private key in MeshCore's expanded format (128 hex chars).
@@ -52,7 +67,10 @@ class Settings(VerticalScroll):
         yield Label("[b]Connection[/b]")
         yield Rule()
         yield Label("Port")
-        yield Input(self.client.port,id="port", compact=True)
+        yield Horizontal(
+            Input(self.client.port, id="port", compact=True),
+            Button("▼", id="port_list", compact=True),
+        )
         if(self.client.connected):
             yield Button("Disconnect", id="disconnect", classes="button", compact=True)
         else:
@@ -171,6 +189,24 @@ class Settings(VerticalScroll):
     @on(Input.Submitted, "#port")
     def save_port(self, event: Input.Submitted) -> None:
         self.client.port = event.value
+
+    @on(Button.Pressed, "#port_list")
+    def open_port_list(self) -> None:
+        # push_screen_wait requires a worker context
+        self.run_worker(self._port_picker_flow(), exclusive=True)
+
+    async def _port_picker_flow(self) -> None:
+        """Open the port picker; selection updates client.port and config.json."""
+        ports = _port_options()
+        current = self.client.port
+        # The current port is always listed first, even if not detected.
+        if current and current not in ports:
+            ports.insert(0, current)
+        result = await self.app.push_screen_wait(PortPicker(ports, current))
+        if result:
+            self.query_one("#port", Input).value = result
+            self.client.port = result
+            update_config({"port": result})
 
     @on(Button.Pressed, "#refresh_device_info")
     async def refresh_device_info(self) -> None:

@@ -88,6 +88,21 @@ def load_config(config_path: str | Path | None = None) -> dict:
     return {**default, **data}
 
 
+def update_config(updates: dict, config_path: str | Path | None = None) -> dict:
+    """Merge ``updates`` into config.json (project root by default) and save.
+
+    Returns the merged config. Write errors are warned about, not raised.
+    """
+    path = Path(config_path) if config_path else Path(__file__).parent / CONFIG_FILENAME
+    config = load_config(path)
+    config.update(updates)
+    try:
+        _write_json(path, config)
+    except OSError as exc:
+        _warn(f"could not save {path.name}: {exc}")
+    return config
+
+
 class Store:
     """JSON-backed persistence for favorites, message history and settings."""
 
