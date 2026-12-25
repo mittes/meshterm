@@ -95,8 +95,10 @@ async def main():
         rep.repeater_name = "Rep-Ö"
         rep.permissions = 0
         dashboard = RepeaterDashboard(rep)
-        # Short timeouts so the timeout case doesn't stall the test.
-        dashboard._trace_min_timeout_s = 0.1
+        # Timers run on the real clock: keep the wait long during the
+        # result-path steps so the timeout can't fire mid-check, then
+        # shorten it again right before the timeout-path test.
+        dashboard._trace_min_timeout_s = 5.0
         dashboard._trace_grace_s = 0.0
         await app.screen.mount(dashboard)
         await pilot.pause()
@@ -131,6 +133,7 @@ async def main():
         check("listener removed after result", client.trace_listeners == [])
 
         # ---- Timeout path -------------------------------------------------
+        dashboard._trace_min_timeout_s = 0.1  # fires within the pause below
         await click(trace_btn, pilot)
         check("trace restarted after result", len(client.trace_calls) == 2)
         await pilot.pause(0.5)  # let the 0.1 s timeout fire

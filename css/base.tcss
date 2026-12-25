@@ -2,6 +2,7 @@
    sit tightly. Loaded first — later files can
    override per component. */
 
+
 Input {
     height: 1;
     border: none;
@@ -45,4 +46,11 @@ Collapsible > Contents {
    the hovered widget, and Textual immediately clears it. */
 Tooltip {
     padding: 0;
+}
+
+Checkbox {
+    border: none;
+    padding: 0;
+    margin: 0;
+    height: auto; /* Gör att den bara tar upp 1 rad istället för 3 */
 }

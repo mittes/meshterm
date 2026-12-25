@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from textual import on
 from textual.app import ComposeResult
-from textual.widgets import Label,Input,Button,Rule,Pretty,Select,Static
+from textual.widgets import Label,Input,Button,Rule,Pretty,Select,Static,Checkbox
 from textual.containers import VerticalScroll,Horizontal,Vertical
 
 from screens.confirm_dialog import ConfirmDialog
@@ -155,6 +155,38 @@ class Settings(VerticalScroll):
                     ),
                     id="radio_parameters",
                 ),
+                Label("[b]Position[/b]"),
+                Select(
+                    [("GPS", "gps"), ("Manual", "manual")],
+                    value="manual",
+                    id="pos_source",
+                    compact=True,
+                ),
+                Horizontal(
+                    Input(placeholder="Latitude", id="pos_lat", compact=True),
+                    Input(placeholder="Longitude", id="pos_lon", compact=True),
+                    id="pos_container",
+                ),
+                Checkbox(
+                    "Share position in adverts",
+                    id="pos_share",
+                    value=bool(self.client.node_info.get("adv_loc_policy")),
+                ),
+                Label(""),
+                Label("Path hash size"),
+                Select(
+                    [("1 byte (legacy)", 0), ("2 bytes", 1), ("3 bytes", 2)],
+                    prompt="Unchanged",
+                    id="path_hash",
+                    compact=True,
+                    allow_blank=True,
+                ),
+                Label("Region scope"),
+                Input(placeholder="e.g. EU (empty = keep current)", id="region_scope", compact=True),
+                Label("Flood advert interval (h)"),
+                Input(placeholder="3-168 (empty = keep current)", id="adv_interval", compact=True),
+                Label("Zero-hop advert interval (min)"),
+                Input(placeholder="60-240 (empty = keep current)", id="zero_hop_interval", compact=True),
                 Button("Save", id="save_settings", classes="button", compact=True, disabled=not self.client.connected),
                 Static("", id="save_status"),
                 classes="settings_column",
@@ -324,8 +356,87 @@ class Settings(VerticalScroll):
             status.update(f"[red]TX power must be {limit} dBm[/red]")
             return
 
+        # --- Extra settings (all optional; applied after the radio params) ---
+        pos_source = self.query_one("#pos_source", Select).value
+        lat_raw = self.query_one("#pos_lat", Input).value.strip()
+        lon_raw = self.query_one("#pos_lon", Input).value.strip()
+        share = self.query_one("#pos_share", Checkbox).value
+        path_hash = self.query_one("#path_hash", Select).value
+        scope = self.query_one("#region_scope", Input).value.strip()
+        adv_raw = self.query_one("#adv_interval", Input).value.strip()
+        zh_raw = self.query_one("#zero_hop_interval", Input).value.strip()
+
+        lat = lon = None
+        # Position is a pair: only validate/apply when both fields are
+        # filled. An empty latitude means "keep current" even if a stale
+        # longitude is still in the box.
+        if pos_source == "manual" and lat_raw and lon_raw:
+            try:
+                lat = float(lat_raw)
+                lon = float(lon_raw)
+            except ValueError:
+                status.update("[red]Latitude/longitude must be numbers[/red]")
+                return
+            if not -90 <= lat <= 90 or not -180 <= lon <= 180:
+                status.update("[red]Latitude must be -90..90, longitude -180..180[/red]")
+                return
+
+        if scope and len(scope.encode("utf-8")) >= 31:
+            status.update("[red]Region scope must be under 31 bytes[/red]")
+            return
+
+        adv_hours = zh_min = None
+        if adv_raw:
+            try:
+                adv_hours = int(adv_raw)
+            except ValueError:
+                status.update("[red]Flood advert interval must be whole hours[/red]")
+                return
+            if not 3 <= adv_hours <= 168:
+                status.update("[red]Flood advert interval must be 3-168 hours[/red]")
+                return
+        if zh_raw:
+            try:
+                zh_min = int(zh_raw)
+            except ValueError:
+                status.update("[red]Zero-hop interval must be whole minutes[/red]")
+                return
+            if not 60 <= zh_min <= 240:
+                status.update("[red]Zero-hop interval must be 60-240 minutes[/red]")
+                return
+
         ok = await self.client.save_radio_settings(name, freq, bw, sf, cr, tx)
-        status.update("[green]Saved[/green]" if ok else "[red]Save failed[/red]")
+        if not ok:
+            status.update("[red]Save failed[/red]")
+            return
+
+        failures = []
+        if pos_source == "gps":
+            if not await self.client.sync_position_from_gps():
+                failures.append("GPS position")
+        elif lat is not None:
+            if not await self.client.set_position(lat, lon):
+                failures.append("position")
+        if not await self.client.set_advert_location(share):
+            failures.append("advert location sharing")
+        # Select.BLANK is False, which isinstance(..., int) would accept.
+        if isinstance(path_hash, int) and not isinstance(path_hash, bool):
+            if not await self.client.set_path_hash_mode(path_hash):
+                failures.append("path hash size")
+        if scope:
+            if not await self.client.set_default_flood_scope(scope):
+                failures.append("region scope")
+        if adv_hours is not None:
+            if not await self.client.set_flood_advert_interval(adv_hours):
+                failures.append("flood advert interval")
+        if zh_min is not None:
+            if not await self.client.set_zero_hop_interval(zh_min):
+                failures.append("zero-hop interval")
+
+        if failures:
+            status.update(f"[red]Radio saved, but failed: {', '.join(failures)}[/red]")
+        else:
+            status.update("[green]Saved[/green]")
 
     def _reset_confirm(self) -> None:
         if self._confirm_btn is not None:

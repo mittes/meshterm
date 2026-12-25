@@ -831,6 +831,80 @@ class MeshCoreClient:
         })
         return True
 
+    async def _run_cli(self, cmd):
+        """Run a firmware CLI command. Only a CLI_REPLY counts as success -
+        the firmware answers plain commands with OK, but run_cli_command
+        specifically waits for the CLI reply packet."""
+        if self.mc is None or not self.connected:
+            return False
+        try:
+            res = await self.mc.commands.run_cli_command(cmd)
+            if res.type == EventType.ERROR:
+                return False
+        except Exception:
+            return False
+        return True
+
+    async def set_position(self, lat, lon):
+        """Set the node's manual coordinates in degrees."""
+        if self.mc is None or not self.connected:
+            return False
+        try:
+            res = await self.mc.commands.set_coords(lat, lon)
+            if res.type == EventType.ERROR:
+                return False
+        except Exception:
+            return False
+        return True
+
+    async def sync_position_from_gps(self):
+        """Ask the firmware to adopt the current GPS fix as node location."""
+        return await self._run_cli("gps setloc")
+
+    async def set_advert_location(self, share):
+        """Share (1) or hide (0) the stored location in adverts."""
+        if self.mc is None or not self.connected:
+            return False
+        try:
+            res = await self.mc.commands.set_advert_loc_policy(1 if share else 0)
+            if res.type == EventType.ERROR:
+                return False
+        except Exception:
+            return False
+        return True
+
+    async def set_path_hash_mode(self, mode):
+        """Path hash size: 0 = 1 byte, 1 = 2 bytes, 2 = 3 bytes."""
+        if self.mc is None or not self.connected:
+            return False
+        try:
+            res = await self.mc.commands.set_path_hash_mode(mode)
+            if res.type == EventType.ERROR:
+                return False
+        except Exception:
+            return False
+        return True
+
+    async def set_default_flood_scope(self, scope):
+        """Default region scope for adverts/messages. None resets it."""
+        if self.mc is None or not self.connected:
+            return False
+        try:
+            res = await self.mc.commands.set_default_flood_scope(scope or None)
+            if res.type == EventType.ERROR:
+                return False
+        except Exception:
+            return False
+        return True
+
+    async def set_flood_advert_interval(self, hours):
+        """Flood advert interval in hours (firmware range 3-168)."""
+        return await self._run_cli(f"set flood.advert.interval {int(hours)}")
+
+    async def set_zero_hop_interval(self, minutes):
+        """Zero-hop advert interval in minutes (firmware range 60-240)."""
+        return await self._run_cli(f"set advert.interval {int(minutes)}")
+
     async def set_private_key(self, key_hex):
         if self.mc is None or not self.connected:
             return False
