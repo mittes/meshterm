@@ -60,6 +60,12 @@ RepeaterDashboard {
     width: 1fr;
 }
 
+/* Trace button (🛰️) next to the favorite star. */
+#rep_trace {
+    width: auto;
+    margin-right: 1;
+}
+
 /* Favorite star next to the title (see RepeaterDashboard.compose). */
 #rep_favorite {
     width: auto;
