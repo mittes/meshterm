@@ -12,6 +12,7 @@ from meshcore import EventType
 
 from screens.confirm_dialog import ConfirmDialog
 from interface_modules.sidebar import MeshSidebar
+from interface_modules.mention_label import MentionLabel
 from storage import KIND_CONTACT
 
 
@@ -146,7 +147,7 @@ class Contact_chat(VerticalScroll):
             if m.get("dir") == "out":
                 label = Label(m.get("text", ""), classes="chat_own")
             else:
-                label = Label(f"[b]{self.contact_name}:[/b] {m.get('text', '')}")
+                label = MentionLabel(self.contact_name, f" {m.get('text', '')}")
             await self.mount_message(label, ts=m.get("ts"))
 
     def _update_save_toggle(self) -> None:
@@ -258,7 +259,7 @@ class Contact_chat(VerticalScroll):
 
         for msg in self.client.pop_contact_messages(self.pubkey_prefix):
             await self.mount_message(
-                Label(f"{self.contact_name}: {msg.get('text', '')}"),
+                MentionLabel(self.contact_name, f" {msg.get('text', '')}"),
                 ts=msg.get("sender_timestamp"),
             )
 
@@ -295,7 +296,7 @@ class Contact_chat(VerticalScroll):
             self.client.pop_contact_messages(self.pubkey_prefix)
             self.debug(name)
             await self.mount_message(
-                Label(f"[b]{name}:[/b] {text}"), 
+                MentionLabel(name, f" {text}"),
                 ts=msg.get("sender_timestamp")
             )
 
@@ -393,7 +394,7 @@ class Contact_chat(VerticalScroll):
 
         for msg in self.client.pop_contact_messages(self.pubkey_prefix):
             await self.mount_message(
-                Label(f"[b]{self.contact_name}:[/b] {msg.get('text', '')}"),
+                MentionLabel(self.contact_name, f" {msg.get('text', '')}"),
                 ts=msg.get("sender_timestamp"),
             )
 

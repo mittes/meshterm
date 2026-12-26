@@ -1,6 +1,5 @@
 
 import time
-import re
 from datetime import datetime
 
 from textual import on, events
@@ -12,6 +11,7 @@ from meshcore import EventType
 
 from screens.confirm_dialog import ConfirmDialog
 from interface_modules.sidebar import MeshSidebar
+from interface_modules.mention_label import channel_message
 from storage import KIND_CHANNEL, channel_fingerprint
 
 
@@ -138,7 +138,7 @@ class Channel_chat(VerticalScroll):
         for m in store.load_history(KIND_CHANNEL, key):
             classes = "chat_own" if m.get("dir") == "out" else None
             await self.mount_message(
-                Label(re.sub(r"^([^:]+:)", r"[b]\1[/b]", m.get("text", "")), classes=classes),
+                channel_message(m.get("text", ""), classes=classes),
                 ts=m.get("ts"),
             )
 
@@ -253,7 +253,7 @@ class Channel_chat(VerticalScroll):
 
         for msg in self.client.pop_channel_messages(self.channel_idx):
             await self.mount_message(
-                Label(re.sub(r"^([^:]+:)", r"[b]\1[/b]",msg.get("text", ""))),
+                channel_message(msg.get("text", "")),
                 ts=msg.get("sender_timestamp"),
             )
 
@@ -281,7 +281,7 @@ class Channel_chat(VerticalScroll):
             self.unread_count = 0
             self.client.pop_channel_messages(self.channel_idx)
             await self.mount_message(
-                Label(re.sub(r"^([^:]+:)", r"[b]\1[/b]",text)),
+                channel_message(text),
                 ts=msg.get("sender_timestamp")
             )
 
@@ -399,7 +399,7 @@ class Channel_chat(VerticalScroll):
 
         for msg in self.client.pop_channel_messages(self.channel_idx):
             await self.mount_message(
-                Label(re.sub(r"^([^:]+:)", r"[b]\1[/b]",msg.get("text", ""))),
+                channel_message(msg.get("text", "")),
                 ts=msg.get("sender_timestamp"),
             )
 

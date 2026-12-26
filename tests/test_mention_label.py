@@ -1,0 +1,107 @@
+"""Test: clicking a sender name in chat messages inserts "@Name: " into
+the chat input (MentionLabel / channel_message)."""
+import asyncio
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+from textual import widgets
+from textual.app import App, ComposeResult
+from textual.containers import VerticalScroll
+from textual.widget import Widget
+from textual.widgets import Input, Label
+
+from interface_modules.mention_label import MentionLabel, channel_message
+
+
+def test_channel_message():
+    """channel_message splits "Name: text" into a MentionLabel; no
+    colon-prefix falls back to a plain Label."""
+    m = channel_message("Bob: hey there")
+    assert isinstance(m, MentionLabel)
+    assert m.mention_name == "Bob"
+    assert str(m.render()) == "Bob: hey there"
+
+    # Newlines are not part of the name (multi-line messages keep their
+    # first line as the name only up to the first colon on that line).
+    m = channel_message("Multi\nline: text")
+    assert isinstance(m, Label)
+    assert not isinstance(m, MentionLabel)
+
+    # Empty text after the colon.
+    m = channel_message("Ann:")
+    assert isinstance(m, MentionLabel)
+    assert m.mention_name == "Ann"
+    assert str(m.render()) == "Ann:"
+
+    # Names with brackets/quotes must not break the markup.
+    m = MentionLabel('Odd [name]', " hi")
+    assert m.mention_name == "Odd [name]"
+    assert str(m.render()) == "Odd [name]: hi"
+
+    print("OK  channel_message / MentionLabel rendering")
+
+
+class ChatApp(App):
+    """Minimal app mirroring the chat layout: a chat widget with an
+    #input and message labels mounted inside a #messages scroll."""
+
+    def __init__(self):
+        super().__init__()
+        self.inserted = []
+
+    def compose(self) -> ComposeResult:
+        class ChatWidget(Widget):
+            def compose(self) -> ComposeResult:
+                with VerticalScroll(id="messages"):
+                    yield MentionLabel("Bob", " hello")
+                yield Input(placeholder="Message", id="input")
+
+        yield ChatWidget()
+
+
+async def test_action_mention():
+    """action_mention inserts "@Name: " at the cursor of the nearest
+    #input and focuses it."""
+    app = ChatApp()
+    async with app.run_test() as pilot:
+        await pilot.pause()
+
+        label = app.query_one(MentionLabel)
+        label.action_mention()
+        await pilot.pause()
+
+        chat_input = app.query_one("#input", Input)
+        assert chat_input.value == "@Bob: ", chat_input.value
+        assert app.focused is chat_input
+
+    print("OK  action_mention inserts @Name: and focuses input")
+
+
+async def test_click_on_name():
+    """Clicking the bold name region triggers the mention action."""
+    app = ChatApp()
+    async with app.run_test() as pilot:
+        await pilot.pause()
+
+        label = app.query_one(MentionLabel)
+        # Click the first character of the rendered label (the name).
+        await pilot.click(label, offset=(0, 0))
+        await pilot.pause()
+
+        chat_input = app.query_one("#input", Input)
+        assert chat_input.value == "@Bob: ", chat_input.value
+
+    print("OK  click on name inserts @Name:")
+
+
+async def main():
+    test_channel_message()
+    await test_action_mention()
+    await test_click_on_name()
+    print("ALL OK — name-click mentions")
+    sys.exit(0)
+
+
+asyncio.run(main())
