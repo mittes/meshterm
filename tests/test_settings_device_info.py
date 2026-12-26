@@ -1,9 +1,11 @@
-"""Headless smoke test for the Settings device info section."""
+"""Headless smoke test for the Settings device info table."""
 import asyncio
 import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+from textual.widgets import DataTable
 
 from meshcore_client import MeshCoreClient
 from interface import MeshTerm
@@ -24,13 +26,14 @@ async def main():
         assert settings is not None
 
         # Device info widgets exist
-        info = settings.query_one("#device_info")
+        table = settings.query_one("#device_info_table", DataTable)
         refresh = settings.query_one("#refresh_device_info")
-        assert info is not None and refresh is not None
+        assert table is not None and refresh is not None
 
-        # Empty device_info -> placeholder text
-        text = info.render().plain if hasattr(info.render(), "plain") else str(info.render())
-        assert "No device info" in text, f"unexpected text: {text!r}"
+        # Empty device_info -> placeholder row
+        assert table.row_count == 1, f"expected 1 placeholder row, got {table.row_count}"
+        cell = str(table.get_cell_at((0, 0)))
+        assert "No device info" in cell, f"unexpected cell: {cell!r}"
 
         # Simulate populated device_info and re-render
         client.device_info = {
@@ -44,11 +47,20 @@ async def main():
             "repeat": True,
             "path_hash_mode": 0,
         }
-        settings.query_one("#device_info").update(settings._device_info_text())
+        settings._update_device_info_table()
         await pilot.pause()
-        text = info.render().plain if hasattr(info.render(), "plain") else str(info.render())
-        for expected in ("Model: T1000-E", "Max channels: 8", "Repeater mode: yes", "BLE PIN: 123456"):
-            assert expected in text, f"missing {expected!r} in {text!r}"
+
+        # One row per field (9 fields in the test payload; header excluded)
+        assert table.row_count == 9, f"expected 9 rows, got {table.row_count}"
+        cells = {(str(table.get_cell_at((r, 0))), str(table.get_cell_at((r, 1))))
+                 for r in range(table.row_count)}
+        for expected in (
+            ("Model", "T1000-E"),
+            ("Max channels", "8"),
+            ("Repeater mode", "yes"),
+            ("BLE PIN", "123456"),
+        ):
+            assert expected in cells, f"missing {expected!r} in {cells!r}"
 
         # max_channels property
         assert client.max_channels == 8

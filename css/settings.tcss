@@ -9,6 +9,9 @@ Settings Checkbox{
     margin-top:1;
     margin-left:1;
 }
+Settings Button{
+    margin-left: 1;
+}
 Settings Horizontal{
     height: auto;
 }
@@ -17,6 +20,12 @@ Settings Vertical{
 }
 Settings PortPicker {
     align: center middle;
+}
+Settings #parameters{
+    border-right: solid $secondary;
+}
+Settings #device_info{
+    padding-left: 1;
 }
 
 Settings #settings_columns Input{

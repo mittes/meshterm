@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from textual import on
 from textual.app import ComposeResult
-from textual.widgets import Label,Input,Button,Rule,Pretty,Select,Static,Checkbox
+from textual.widgets import Label,Input,Button,Rule,Pretty,Select,Static,Checkbox,DataTable
 from textual.containers import VerticalScroll,Horizontal,Vertical
 
 from screens.confirm_dialog import ConfirmDialog
@@ -188,13 +188,15 @@ class Settings(VerticalScroll):
                 Label(""),
                 Button("Save", id="save_settings", classes="button", compact=True, disabled=not self.client.connected),
                 classes="settings_column",
+                id="parameters",
             ),
             Vertical(
                 Label("[b]Device Info[/b]"),
                 Rule(),
-                Static(self._device_info_text(), id="device_info"),
+                DataTable(id="device_info_table"),
                 Button("Refresh", id="refresh_device_info", classes="button", compact=True, disabled=not self.client.connected),
                 classes="settings_column",
+                id="device_info",
             ),
             id="settings_columns",
         )
@@ -210,6 +212,7 @@ class Settings(VerticalScroll):
     def on_mount(self) -> None:
         # Fetch community presets in the background so the UI never blocks.
         self.run_worker(self._load_presets(), exclusive=True)
+        self._update_device_info_table()
         if self.client.connected:
             # Pre-fill the position/advert fields with the radio's current
             # values, also in the background.
@@ -276,11 +279,24 @@ class Settings(VerticalScroll):
         self.query_one("#par_bw", Input).value = str(preset["bandwidth"])
         self.query_one("#par_cr", Input).value = str(preset["coding_rate"])
 
-    def _device_info_text(self) -> str:
-        """Render the device info payload (queried on connect) as text."""
+    def _update_device_info_table(self, message: str | None = None) -> None:
+        """(Re)populate the device info table from the client's payload.
+
+        Pass *message* to show a single status line (e.g. while querying)
+        instead of the payload.
+        """
+        table = self.query_one("#device_info_table", DataTable)
+        table.clear(columns=True)
+        table.add_columns("Field", "Value")
+
+        if message is not None:
+            table.add_row(message, "")
+            return
+
         info = self.client.device_info
         if not info:
-            return "[dim]No device info available. Connect the device first.[/dim]"
+            table.add_row("[dim]No device info available. Connect the device first.[/dim]", "")
+            return
 
         fields = [
             ("model", "Model"),
@@ -293,15 +309,20 @@ class Settings(VerticalScroll):
             ("repeat", "Repeater mode"),
             ("path_hash_mode", "Path hash mode"),
         ]
-        lines = []
+        rows = []
         for key, label in fields:
             value = info.get(key)
             if value is None or value == "":
                 continue
             if isinstance(value, bool):
                 value = "yes" if value else "no"
-            lines.append(f"{label}: {value}")
-        return "\n".join(lines) if lines else "[dim]No device info available.[/dim]"
+            rows.append((label, str(value)))
+
+        if rows:
+            for label, value in rows:
+                table.add_row(label, value)
+        else:
+            table.add_row("[dim]No device info available.[/dim]", "")
 
     @on(Button.Pressed, "#disconnect")
     async def disconnect(self, event: Button.Pressed) -> None:
@@ -340,13 +361,13 @@ class Settings(VerticalScroll):
     async def refresh_device_info(self) -> None:
         """Re-query the device for its info payload."""
         self.query_one("#refresh_device_info", Button).disabled = True
-        self.query_one("#device_info", Static).update("[dim]Querying device...[/dim]")
+        self._update_device_info_table("[dim]Querying device...[/dim]")
         ok = await self.client.query_device_info()
         self.query_one("#refresh_device_info", Button).disabled = False
         if ok:
-            self.query_one("#device_info", Static).update(self._device_info_text())
+            self._update_device_info_table()
         else:
-            self.query_one("#device_info", Static).update("[red]Device query failed.[/red]")
+            self._update_device_info_table("[red]Device query failed.[/red]")
 
     @on(Button.Pressed, "#save_settings")
     async def save_settings(self, event: Button.Pressed) -> None:
