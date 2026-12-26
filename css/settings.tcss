@@ -25,7 +25,10 @@ Settings #parameters{
     border-right: solid $secondary;
 }
 Settings #device_info{
-    padding-left: 1;
+    padding-left: 0;
+}
+Settings DataTable{
+    margin:0 1;
 }
 
 Settings #settings_columns Input{

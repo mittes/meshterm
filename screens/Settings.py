@@ -193,7 +193,8 @@ class Settings(VerticalScroll):
             Vertical(
                 Label("[b]Device Info[/b]"),
                 Rule(),
-                DataTable(id="device_info_table"),
+                DataTable(id="device_info_table",cursor_type="none"),
+                Label(""),
                 Button("Refresh", id="refresh_device_info", classes="button", compact=True, disabled=not self.client.connected),
                 classes="settings_column",
                 id="device_info",
