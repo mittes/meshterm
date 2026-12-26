@@ -53,7 +53,7 @@ RepeaterDashboard {
 }
 
 #rep_header Button {
-    width: 10;
+    width: 11;
 }
 
 #rep_title {
@@ -69,14 +69,14 @@ RepeaterDashboard {
 
 /* Favorite star next to the title (see RepeaterDashboard.compose). */
 #rep_favorite {
-    width: 2;
+    width: 1;
     margin-right: 1;
 }
 
 /* Delete button next to the favorite star. */
 #rep_delete {
     width: 2;
-    margin-right: 1;
+    margin-right: 0;
 }
 
 #rep_spacer {

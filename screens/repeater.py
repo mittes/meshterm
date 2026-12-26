@@ -268,13 +268,13 @@ class RepeaterDashboard(VerticalScroll):
             # Textual's layout jumps around when hovering widgets next
             # to the icons. Without VS16 both agree and the header is
             # stable.
-            trace = Label("🛰", id="rep_trace")
-            trace.tooltip = "Trace route to this repeater"
-            yield trace
             if self.repeater.client.store is not None:
                 fav = Label("[yellow]☆[/yellow]", id="rep_favorite")
                 fav.tooltip = "Add to favorites"
                 yield fav
+            trace = Label("🛰", id="rep_trace")
+            trace.tooltip = "Trace route to this repeater"
+            yield trace
             delete = Label("[red]🗑[/red]", id="rep_delete")
             delete.tooltip = "Delete repeater"
             yield delete
