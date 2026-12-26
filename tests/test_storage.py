@@ -90,6 +90,16 @@ with tempfile.TemporaryDirectory() as td:
     check("setting persists", Store(d / "data").get_setting("save_history") is False)
     check("setting default", s3.get_setting("nope", True) is True)
 
+    # per-channel flood scope override
+    check("scope default empty", s3.channel_scope("channel", fp) == "")
+    s3.set_channel_scope("channel", fp, "region#1")
+    check("scope set", s3.channel_scope("channel", fp) == "region#1")
+    check("scope survives restart", Store(d / "data").channel_scope("channel", fp) == "region#1")
+    check("scope isolated per channel", s3.channel_scope("channel", "otherfp123456") == "")
+    check("scope isolated per kind", s3.channel_scope("contact", fp) == "")
+    s3.set_channel_scope("channel", fp, "")
+    check("scope cleared", s3.channel_scope("channel", fp) == "")
+
     # load_config creates file with defaults
     cfg_path = d / "config.json"
     cfg = load_config(cfg_path)

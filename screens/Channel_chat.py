@@ -125,6 +125,7 @@ class Channel_chat(VerticalScroll):
             secret = (self.channel_info.get("channel_secret") or b"").hex()
             self.query_one("#header",Label).update(f"secret: {secret}")
             self._update_star()
+            self._load_scope()
             await self._load_history()
 
     async def _load_history(self) -> None:
@@ -175,6 +176,32 @@ class Channel_chat(VerticalScroll):
             "History is saved" if enabled else "History is not saved",
             timeout=3,
         )
+
+    def _load_scope(self) -> None:
+        """Restore the saved flood scope override for this channel."""
+        store = self.client.store
+        key = self._fav_key()
+        if store is None or key is None:
+            return
+        scope = store.channel_scope(KIND_CHANNEL, key)
+        if scope:
+            self.query_one("#regionScope", Input).value = scope
+
+    @on(Input.Changed, "#regionScope")
+    def scope_changed(self, event: Input.Changed) -> None:
+        """Persist the flood scope override with the channel's settings.
+
+        Values that are too long are not saved; send_message warns when
+        the user actually tries to send with them.
+        """
+        store = self.client.store
+        key = self._fav_key()
+        if store is None or key is None:
+            return
+        scope = event.value.strip()
+        if scope and len(scope.encode("utf-8")) >= 31:
+            return
+        store.set_channel_scope(KIND_CHANNEL, key, scope)
 
     def _fav_key(self) -> str | None:
         """Fingerprint of the channel secret; None until it has been fetched."""
@@ -305,8 +332,19 @@ class Channel_chat(VerticalScroll):
     @on(Input.Submitted, "#input")
     async def send_message(self, event: Input.Submitted) -> None:
 
+        # Flood scope override from the header input (empty = device
+        # default). Same length limit as the device-wide setting.
+        scope = self.query_one("#regionScope", Input).value.strip()
+        if scope and len(scope.encode("utf-8")) >= 31:
+            self.app.notify(
+                "[red]Region scope must be under 31 bytes[/red]", timeout=3
+            )
+            return
+
         # Returns the msg_hash for echo tracking, or False on send error.
-        result = await self.client.send_message_channel(self.channel_idx, event.value)
+        result = await self.client.send_message_channel(
+            self.channel_idx, event.value, scope=scope or None
+        )
 
         input = self.query_one("#input",Input)
         input.value = ""
@@ -324,6 +362,15 @@ class Channel_chat(VerticalScroll):
 
         with HorizontalGroup(id="messages_header"):
             yield Label(f"Secret: ", id="header")
+            # Flood scope override for messages sent in this channel.
+            # Empty means "use the device default". Persisted per channel
+            # in the app settings (see storage.channel_scope).
+            scope = Input(placeholder="Region scope", id="regionScope", compact=True)
+            scope.tooltip = (
+                "Flood scope override for messages sent in this channel. "
+                "Empty = device default."
+            )
+            yield scope
             if self.client.store is not None:
                 fav = Label("[yellow]☆[/yellow]", id="actionFavorite")
                 fav.tooltip = "Add to favorites"

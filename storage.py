@@ -255,3 +255,15 @@ class Store:
 
     def set_history_enabled(self, kind: str, key: str, enabled: bool) -> None:
         self.set_setting(self._history_setting_key(kind, key), bool(enabled))
+
+    # -- per-channel flood scope override ------------------------------------
+
+    def _scope_setting_key(self, kind: str, key: str) -> str:
+        return f"channel_scope:{kind}:{key}"
+
+    def channel_scope(self, kind: str, key: str) -> str:
+        """Flood scope override for a channel; "" means no override."""
+        return self.get_setting(self._scope_setting_key(kind, key), "") or ""
+
+    def set_channel_scope(self, kind: str, key: str, scope: str) -> None:
+        self.set_setting(self._scope_setting_key(kind, key), scope or "")

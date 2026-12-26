@@ -45,11 +45,16 @@ class FakeCommands:
     def __init__(self, results):
         self.results = list(results)
         self.sent = []  # (chan, message, timestamp)
+        self.scopes = []  # every set_flood_scope() call, in order
 
     async def send_chan_msg(self, chan, message, timestamp=None):
         self.sent.append((chan, message, timestamp))
         if self.results:
             return self.results.pop(0)
+        return FakeEvent(EventType.OK, {})
+
+    async def set_flood_scope(self, scope):
+        self.scopes.append(scope)
         return FakeEvent(EventType.OK, {})
 
 
@@ -118,6 +123,21 @@ async def _client_unit_checks(NOW):
     res = await c2.send_message_channel(0, "boom")
     check("client: ERROR returns False", res is False)
     check("client: ERROR registers no tracker", c2._echo_trackers == {})
+
+    # No scope override -> set_flood_scope is never called
+    check("client: no scope -> no set_flood_scope", c.mc.commands.scopes == [])
+
+    # Scope override -> set before send, reset (None) after
+    c6 = make_client([FakeEvent(EventType.OK, {})])
+    await c6.send_message_channel(1, "scoped", scope="region#1")
+    check("client: scope set before send",
+          c6.mc.commands.scopes == ["region#1", None])
+
+    # Even when the send fails, the scope is reset
+    c7 = make_client([FakeEvent(EventType.ERROR, {})])
+    await c7.send_message_channel(1, "x", scope="region#1")
+    check("client: scope reset on error",
+          c7.mc.commands.scopes == ["region#1", None])
 
     # Echo event with matching hash -> count up + listener notified
     calls = []
@@ -196,8 +216,8 @@ class FakeEchoClient:
 
         self.mc = MC()
 
-    async def send_message_channel(self, channel_idx, message):
-        self.send_calls.append((channel_idx, message))
+    async def send_message_channel(self, channel_idx, message, scope=None):
+        self.send_calls.append((channel_idx, message, scope))
         if self.send_results:
             return self.send_results.pop(0)
         return 0
@@ -254,7 +274,7 @@ async def test_ui():
         await pilot.press("enter")
         for _ in range(5):
             await pilot.pause()
-        check("ui: send_message_channel called", client.send_calls == [(0, "hello")])
+        check("ui: send_message_channel called", client.send_calls == [(0, "hello", None)])
         rows = chat.query(".chat_own_row")
         check("ui: echo row mounted", len(rows) == 1)
         texts = [ltext(l) for l in chat.query(".chat_own_text")]
@@ -287,12 +307,16 @@ async def test_ui():
             await pilot.pause()
         check("ui: other channel ignored", ltext(echo) == "⟳(3)")
 
-        # 5. Sändfel -> plain ⊘-label, ingen ny echo-rad
+        # 5. Sändfel -> plain ⊘-label, ingen ny echo-rad.
+        # Samtidigt: region scope från headern når clienten.
         client.send_results.append(False)
+        chat.query_one("#regionScope", Input).value = "region#1"
         inp.value = "broken"
         await pilot.press("enter")
         for _ in range(5):
             await pilot.pause()
+        check("ui: scope passed to send",
+              client.send_calls[-1] == (0, "broken", "region#1"))
         rows = chat.query(".chat_own_row")
         check("ui: no echo row on failure", len(rows) == 1)
         texts = [ltext(l) for l in chat.query(".chat_own")]

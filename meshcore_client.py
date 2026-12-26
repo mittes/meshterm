@@ -436,13 +436,23 @@ class MeshCoreClient:
         name = self.contact_name(public_key)
         return name if name else "Unknown"
 
-    async def send_message_channel(self,channel_idx,message):
+    async def send_message_channel(self,channel_idx,message,scope=None):
         # Send with our own timestamp so the echo counter can compute the
         # same msg_hash the firmware uses on repeater echoes.
         ts = int(time.time())
-        result = await self.mc.commands.send_chan_msg(
-            channel_idx, message, timestamp=ts
-        )
+        # Optional flood scope override for this send. The scope is
+        # device-level and persists on the radio until changed, so set it
+        # right before sending and reset it right after — otherwise other
+        # chats would inherit this channel's scope.
+        if scope:
+            await self.mc.commands.set_flood_scope(scope)
+        try:
+            result = await self.mc.commands.send_chan_msg(
+                channel_idx, message, timestamp=ts
+            )
+        finally:
+            if scope:
+                await self.mc.commands.set_flood_scope(None)
 
         if result.type == EventType.ERROR:
             return False

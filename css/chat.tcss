@@ -12,6 +12,12 @@
     width: 1fr;
 }
 
+/* Flood scope override input in the header (see Channel_chat.compose). */
+#messages_header #regionScope {
+    width: 16;
+    margin-right: 1;
+}
+
 #messages_header #actionFavorite,
 #messages_header #actionSaveHistory,
 #messages_header #actionDelete{
