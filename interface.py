@@ -52,6 +52,10 @@ class MeshHeader(Horizontal):
             id="status",
             classes="status"
         )
+        yield Button("Advert", id="Button_advert", classes="button", compact=True,
+                     tooltip="Broadcast this node's advertisement (zero-hop)")
+        yield Button("Flood advert", id="Button_flood_advert", classes="button", compact=True,
+                     tooltip="Flood this node's advertisement across the mesh")
         yield Button("Settings", id="Button_settings", classes="button", compact=True)
 
     @on(events.Click, "#title")
@@ -129,7 +133,8 @@ class MeshTerm(App):
             status.update(f"[red]⬤[/red] Radio not connected")
 
         enabled = state in ("connected", "checking")
-        for btn_id in ("#save_settings", "#Save_private", "#generate_private", "#export_private"):
+        for btn_id in ("#save_settings", "#Save_private", "#generate_private", "#export_private",
+                       "#Button_advert", "#Button_flood_advert"):
             try:
                 self.query_one(btn_id, Button).disabled = not enabled
             except NoMatches:
@@ -147,6 +152,18 @@ class MeshTerm(App):
             self.client.store.flush_history()
 
     async def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id in ("Button_advert", "Button_flood_advert"):
+            flood = event.button.id == "Button_flood_advert"
+            label = "Flood advert" if flood else "Advert"
+            if not self.client.connected:
+                self.notify("[red]Not connected[/red]")
+                return
+            ok = await self.client.send_advert(flood=flood)
+            if ok:
+                self.notify(f"{label} sent")
+            else:
+                self.notify(f"[red]Failed to send {label.lower()}[/red]")
+
         if event.button.id == "Button_settings":
             tabs = self.query_one(TabbedContent)
             if not tabs.query("#settings"):

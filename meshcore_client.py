@@ -685,6 +685,17 @@ class MeshCoreClient:
         suggested_timeout = payload.get("suggested_timeout") or 0
         return (True, tag, suggested_timeout)
 
+    async def send_advert(self, flood=False):
+        """Broadcast this node's advertisement.
+
+        flood=False sends a zero-hop advert (reaches direct neighbours),
+        flood=True floods it across the mesh. Returns True on success.
+        """
+        if self.mc is None or not self.connected:
+            return False
+        result = await self.mc.commands.send_advert(flood=flood)
+        return result.type != EventType.ERROR
+
     async def add_channel(self, idx, name, secret):
         """Write a channel to the device via set_channel (CMD 0x20).
         """
