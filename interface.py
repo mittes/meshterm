@@ -52,10 +52,10 @@ class MeshHeader(Horizontal):
             id="status",
             classes="status"
         )
-        yield Button("Advert", id="Button_advert", classes="button", compact=True,
-                     tooltip="Broadcast this node's advertisement (zero-hop)")
-        yield Button("Flood advert", id="Button_flood_advert", classes="button", compact=True,
-                     tooltip="Flood this node's advertisement across the mesh")
+        yield Button("((•))", id="Button_advert", classes="button", compact=True,
+                     tooltip="Advert (zero-hop)")
+        yield Button("!((•))!", id="Button_flood_advert", classes="button", compact=True,
+                     tooltip="Flood advert")
         yield Button("Settings", id="Button_settings", classes="button", compact=True)
 
     @on(events.Click, "#title")

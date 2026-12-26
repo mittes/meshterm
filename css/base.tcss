@@ -26,6 +26,12 @@ Checkbox.-on:focus > .toggle--label {
     text-style: none; /* Removes the underline/bold highlight when tabbed to */
 }
 
+Button:focus {
+    background: $accent;      /* Ändrar hela knappens bakgrund vid tab */
+    color: $text;             /* Textfärg vid fokus */
+    text-style: none;         /* Tar bort eventuell markering/understrykning på enbart texten */
+}
+
 Tooltip {
     padding: 0 1;          /* Minimal vertical (0) and horizontal (1) padding */
     border: none;          /* Remove default border if present */

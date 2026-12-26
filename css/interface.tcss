@@ -12,10 +12,13 @@ MeshHeader .title {
 }
 
 MeshHeader .status {
-    width: 30;
-    text-align: right;
+    width: 40;
+    text-align: left;
 }
-
+MeshHeader Button{
+    width: auto;
+    min-width: 5;
+}
 MeshSidebar {
     width: 30;
     height: 100%;
