@@ -331,7 +331,10 @@ class Channel_chat(VerticalScroll):
                 save = Label("🖫 ON", id="actionSaveHistory")
                 save.tooltip = "History is saved — click to disable"
                 yield save
-            delete = Label("[red]🗑️[/red]", id="actionDelete")
+            # No U+FE0F variation selector on the emoji: see the note in
+            # screens/repeater.py — VS16 makes Textual's width computation
+            # disagree with terminal rendering and the layout jumps.
+            delete = Label("[red]🗑[/red]", id="actionDelete")
             delete.tooltip = "Delete channel"
             yield delete
         yield Rule()

@@ -60,7 +60,8 @@ RepeaterDashboard {
     width: 1fr;
 }
 
-/* Trace button (🛰️) next to the favorite star. */
+/* Trace button (🛰, no VS16 — see note in screens/repeater.py) next to
+   the favorite star. */
 #rep_trace {
     width: 2;
     margin-right: 1;

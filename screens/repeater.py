@@ -261,14 +261,21 @@ class RepeaterDashboard(VerticalScroll):
                 id="rep_title",
                 markup=True,
             )
-            trace = Label("🛰️", id="rep_trace")
+            # NOTE: do NOT add the U+FE0F variation selector to these
+            # emoji (🛰️/🗑️ instead of 🛰️/🗑️). With VS16, rich's
+            # cell-width computation (U+FE0F counts as 0 cells) disagrees
+            # with how terminals render the glyph (full-width emoji), so
+            # Textual's layout jumps around when hovering widgets next
+            # to the icons. Without VS16 both agree and the header is
+            # stable.
+            trace = Label("🛰", id="rep_trace")
             trace.tooltip = "Trace route to this repeater"
             yield trace
             if self.repeater.client.store is not None:
                 fav = Label("[yellow]☆[/yellow]", id="rep_favorite")
                 fav.tooltip = "Add to favorites"
                 yield fav
-            delete = Label("[red]🗑️[/red]", id="rep_delete")
+            delete = Label("[red]🗑[/red]", id="rep_delete")
             delete.tooltip = "Delete repeater"
             yield delete
             yield Static("", id="rep_spacer")
