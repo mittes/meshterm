@@ -830,9 +830,9 @@ class RepeaterDashboard(VerticalScroll):
         #   * F
         #   cz
         #    cz-jmk F
-        # Render it back as an indented tree (1 space per level, like
-        # the firmware) and colorize the markers.
-        out = []
+        # Rebuild the tree from the indentation and render it with
+        # box-drawing characters (├─ └─ │).
+        entries = []
         for raw in str(data).splitlines():
             if not raw.strip():
                 continue
@@ -849,14 +849,46 @@ class RepeaterDashboard(VerticalScroll):
             if line.endswith("^"):
                 home = "^"
                 line = line[:-1].rstrip()
-            rendered = " " * indent + escape(line)
+            label = escape(line)
             if home:
-                rendered += " [yellow]^[/yellow]"
+                label += " [yellow]^[/yellow]"
             if flag:
-                rendered += " [green]F[/green]"
-            out.append(rendered)
-        if not out:
+                label += " [green]F[/green]"
+            entries.append((indent, {"label": label, "children": []}))
+
+        if not entries:
             return "[dim]No regions configured[/dim]"
+
+        # Normalize indentation to depth levels (robust vs indent width)
+        depth_of = {ind: i for i, ind in enumerate(sorted({i for i, _ in entries}))}
+
+        # Rebuild the parent/child structure
+        roots = []
+        stack = []  # (depth, node)
+        for indent, node in entries:
+            depth = depth_of[indent]
+            while stack and stack[-1][0] >= depth:
+                stack.pop()
+            if stack:
+                stack[-1][1]["children"].append(node)
+            else:
+                roots.append(node)
+            stack.append((depth, node))
+
+        def render(nodes, prefix):
+            lines = []
+            for i, node in enumerate(nodes):
+                last = i == len(nodes) - 1
+                lines.append(prefix + ("└─ " if last else "├─ ") + node["label"])
+                lines.extend(
+                    render(node["children"], prefix + ("   " if last else "│  "))
+                )
+            return lines
+
+        out = []
+        for node in roots:  # root (wildcard "*") printed without connector
+            out.append(node["label"])
+            out.extend(render(node["children"], ""))
         out.append("[dim]F = flood allowed · ^ = home region[/dim]")
         return "\n".join(out)
 
