@@ -7,13 +7,14 @@ from textual import on, events
 from textual.app import ComposeResult
 from textual.containers import VerticalScroll, HorizontalGroup, Horizontal
 from textual.css.query import NoMatches
-from textual.widgets import RichLog, Label, Input, TabbedContent, Rule, Button
+from textual.widgets import RichLog, Label, Input, TabbedContent, Rule, Button, Static
 from meshcore import EventType
 
 from screens.confirm_dialog import ConfirmDialog
 from interface_modules.sidebar import MeshSidebar
 from interface_modules.mention_label import MentionLabel
 from storage import KIND_CONTACT
+from meshcore_client import format_contact_path
 
 
 class Contact_chat(VerticalScroll):
@@ -136,6 +137,7 @@ class Contact_chat(VerticalScroll):
             self.query_one("#actionFavorite", Label).update("[yellow]★[/yellow]")
 
         self._update_save_toggle()
+        self._refresh_path()
         await self._load_history()
 
     async def _load_history(self) -> None:
@@ -235,6 +237,55 @@ class Contact_chat(VerticalScroll):
             "Added to favorites" if now else "Removed from favorites",
             timeout=3,
         )
+
+    def _refresh_path(self) -> None:
+        """Update the header's saved-path label from the contact book."""
+        try:
+            label = self.query_one("#chat_path", Static)
+        except NoMatches:
+            return
+        contact = None
+        if self.client.mc is not None:
+            try:
+                contact = self.client.mc.get_contact_by_key_prefix(self.public_key)
+            except AttributeError:
+                contact = None
+        if contact:
+            label.update(f"{format_contact_path(contact)}")
+        else:
+            label.update("")
+
+    @on(events.Click, "#chat_path")
+    def reset_path(self) -> None:
+        """Ask for confirmation, then reset the saved routing path."""
+        # push_screen_wait requires a worker context
+        self.run_worker(self._reset_path_flow(), exclusive=True)
+
+    async def _reset_path_flow(self) -> None:
+        result = await self.app.push_screen_wait(
+            ConfirmDialog(
+                f"Reset the saved routing path to \"{self.contact_name}\"?\n"
+                "The radio will flood messages to the contact again\n"
+                "instead of using a possibly stale path."
+            )
+        )
+        if not result:
+            return
+
+        ok = await self.client.reset_contact_path(self.public_key)
+        self.debug(f"reset_contact_path({self.pubkey_prefix}): {ok}")
+        if ok:
+            self._refresh_path()
+            self.app.notify(
+                "Routing path reset — flooding again",
+                timeout=3,
+            )
+        else:
+            self.app.notify(
+                "The path could not be reset.",
+                title="Reset failed",
+                timeout=5,
+            )
 
     async def subscribe(self):
 
@@ -366,6 +417,11 @@ class Contact_chat(VerticalScroll):
     def compose(self) -> ComposeResult:
 
         with HorizontalGroup(id="messages_header"):
+            # Saved routing path (out_path etc.) straight from the contact
+            # book. Click to reset it — see _reset_path_flow.
+            path = Label("direct", id="chat_path", markup=True)
+            path.tooltip = "Path — click to reset"
+            yield path
             if self.client.store is not None:
                 fav = Label("[yellow]☆[/yellow]", id="actionFavorite")
                 fav.tooltip = "Add to favorites"
@@ -387,6 +443,7 @@ class Contact_chat(VerticalScroll):
     async def on_show(self):
         """Tab became visible: mount any messages that arrived while hidden."""
         self.unread_count = 0
+        self._refresh_path()
         self.app.query_one(TabbedContent).get_tab(self.parent.id).label = (
                             f"{self.contact_name}"
                             f"[@click=app.close_tab('{self.parent.id}')]×[/]"

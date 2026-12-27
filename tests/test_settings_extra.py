@@ -26,8 +26,6 @@ def install_recorders(client, calls):
     client.set_advert_location = make("set_advert_location")
     client.set_path_hash_mode = make("set_path_hash_mode")
     client.set_default_flood_scope = make("set_default_flood_scope")
-    client.set_flood_advert_interval = make("set_flood_advert_interval")
-    client.set_zero_hop_interval = make("set_zero_hop_interval")
 
 
 def names(calls):
@@ -110,8 +108,7 @@ async def main():
 
         # --- 1. All new widgets exist ---
         for wid in ("#pos_source", "#pos_lat", "#pos_lon", "#pos_share",
-                    "#path_hash", "#region_scope", "#adv_interval",
-                    "#zero_hop_interval"):
+                    "#path_hash", "#region_scope"):
             assert settings.query_one(wid) is not None, f"missing {wid}"
 
         # Checkbox reflects the current adv_loc_policy from SELF_INFO
@@ -125,8 +122,6 @@ async def main():
         settings.query_one("#pos_lon", Input).value = "18.0686"
         settings.query_one("#path_hash", Select).value = 2
         settings.query_one("#region_scope", Input).value = "EU"
-        settings.query_one("#adv_interval", Input).value = "48"
-        settings.query_one("#zero_hop_interval", Input).value = "120"
         app.clear_notifications()
         settings.query_one("#save_settings").press()
         await settle(pilot, calls, app)
@@ -137,16 +132,12 @@ async def main():
             "set_advert_location",
             "set_path_hash_mode",
             "set_default_flood_scope",
-            "set_flood_advert_interval",
-            "set_zero_hop_interval",
         ], f"unexpected call order: {names(calls)}"
         assert calls[0] == ("save_radio_settings", "TestNode", 869.525, 62.5, 9, 5, 17)
         assert calls[1] == ("set_position", 59.3293, 18.0686)
         assert calls[2] == ("set_advert_location", True)
         assert calls[3] == ("set_path_hash_mode", 2)
         assert calls[4] == ("set_default_flood_scope", "EU")
-        assert calls[5] == ("set_flood_advert_interval", 48)
-        assert calls[6] == ("set_zero_hop_interval", 120)
         assert "Saved" in notif_text(app)
 
         # --- 3. GPS source syncs instead of writing manual coords ---
@@ -165,8 +156,6 @@ async def main():
         settings.query_one("#pos_lon", Input).value = ""
         settings.query_one("#path_hash", Select).value = Select.NULL
         settings.query_one("#region_scope", Input).value = ""
-        settings.query_one("#adv_interval", Input).value = ""
-        settings.query_one("#zero_hop_interval", Input).value = ""
         app.clear_notifications()
         settings.query_one("#save_settings").press()
         await settle(pilot, calls, app)
@@ -191,25 +180,9 @@ async def main():
         assert calls == []
         assert "-90..90" in notif_text(app)
 
-        settings.query_one("#pos_lat", Input).value = ""
-        settings.query_one("#adv_interval", Input).value = "2"
-        app.clear_notifications()
-        settings.query_one("#save_settings").press()
-        await settle(pilot, calls, app)
-        assert calls == []
-        assert "3-168" in notif_text(app)
-
-        settings.query_one("#adv_interval", Input).value = ""
-        settings.query_one("#zero_hop_interval", Input).value = "30"
-        app.clear_notifications()
-        settings.query_one("#save_settings").press()
-        await settle(pilot, calls, app)
-        assert calls == []
-        assert "60-240" in notif_text(app)
-
         # --- 6. Partial failure is reported ---
         calls.clear()
-        settings.query_one("#zero_hop_interval", Input).value = ""
+        settings.query_one("#pos_lat", Input).value = ""
 
         async def fail_position(*args):
             calls.append(("set_position",) + args)

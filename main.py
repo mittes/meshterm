@@ -1,11 +1,62 @@
 #!/usr/bin/env python3
 
+import logging
+import os
+
 from interface import MeshTerm
 from meshcore_client import MeshCoreClient
 from storage import Store, load_config
 
 
 if __name__ == "__main__":
+
+    # MESHTERM_DEBUG=1 -> logga diagnosticer (bl.a. repeater-inloggning)
+    # till meshterm_debug.log bredvid main.py (slås på bara med env-
+    # variabeln, ingen shell-omdirigering behövs):
+    #
+    #   MESHTERM_DEBUG=1 python3 main.py
+    #   tail -f meshterm_debug.log
+    #
+    # Filen trunkeras vid starten så den aldrig sväller okontrollerat.
+    # bleak/asyncio-loggarna filtreras bort (de är really bråkiga).
+    # meshcore-loggen släpps igenom på DEBUG-nivå: varje rå ram som
+    # radiot skickar loggas ("Received data: <hex>"), inklusive paket
+    # vi inte känner igen ("Unhandled packet type") — avgörande för
+    # att se om repetern faktiskt svarar på inloggning.
+    _meshterm_debug = bool(os.environ.get("MESHTERM_DEBUG"))
+    if _meshterm_debug:
+        logging.basicConfig(
+            level=logging.DEBUG,
+            format="%(asctime)s %(name)s %(levelname)s: %(message)s",
+            filename=os.path.join(
+                os.path.dirname(os.path.abspath(__file__)),
+                "meshterm_debug.log",
+            ),
+            filemode="w",
+        )
+        logging.getLogger("meshterm").setLevel(logging.DEBUG)
+
+        class _NoisyFilter(logging.Filter):
+            """Släpper bara varningar/fel från bråkiga biblioteksloggar.
+
+            meshcore släpps igenom på alla nivåer — dess DEBUG-logg
+            ("Received data: <hex>", "Unhandled packet type") är rådata
+            från radiot och behövs för att felsöka t.ex. inloggning.
+            """
+
+            NOISY = ("bleak", "asyncio")
+
+            def filter(self, record):
+                if record.levelno < logging.WARNING:
+                    return not record.name.startswith(self.NOISY)
+                return True
+
+        for handler in logging.getLogger().handlers:
+            handler.addFilter(_NoisyFilter())
+
+        # Tvinga meshcore-loggen på DEBUG även om biblioteket själv
+        # sätter nivån (MeshCore.__init__ gör det via only_error).
+        logging.getLogger("meshcore").setLevel(logging.DEBUG)
 
     cfg = load_config()
     store = Store(cfg["data_dir"])
@@ -16,6 +67,11 @@ if __name__ == "__main__":
         heartbeat_interval=30,
         heartbeat_timeout=10,
         store=store,
+        transport=cfg.get("transport", "serial"),
+        host=cfg.get("host", ""),
+        tcp_port=int(cfg.get("tcp_port", 4000)),
+        bt_address=cfg.get("bt_address"),
+        bt_pin=cfg.get("bt_pin"),
     )
 
     MeshTerm(client).run()

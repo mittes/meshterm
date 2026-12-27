@@ -62,6 +62,21 @@ Settings #pos_container #pos_lon{
     margin-top:1;
 }
 
+#ble-picker {
+    width: 50;
+    height: auto;
+    max-height: 24;
+    padding: 1 2;
+    border: thick $primary 50%;
+    background: $surface;
+}
+#ble-picker Label{
+    margin-bottom:1;
+}
+#ble-picker Button{
+    margin-top:1;
+}
+
 Settings #port_list {
     width: 3;
     min-width: 3;

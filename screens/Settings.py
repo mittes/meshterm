@@ -11,11 +11,13 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from textual import on
 from textual.app import ComposeResult
+from textual.css.query import NoMatches
 from textual.widgets import Label,Input,Button,Rule,Pretty,Select,Static,Checkbox,DataTable
 from textual.containers import VerticalScroll,Horizontal,Vertical
 
 from screens.confirm_dialog import ConfirmDialog
 from screens.port_picker import PortPicker
+from screens.ble_picker import BlePicker
 from storage import channel_fingerprint, KIND_CHANNEL, KIND_CONTACT, update_config
 
 PRESETS_URL = "https://api.meshcore.nz/api/v1/config"
@@ -88,10 +90,28 @@ class Settings(VerticalScroll):
 
         yield Label("[b]Connection[/b]")
         yield Rule()
-        yield Label("Port")
+        yield Label("Transport")
+        yield Select(
+            [("Serial", "serial"), ("WiFi (TCP)", "tcp"), ("Bluetooth", "ble")],
+            value=getattr(self.client, "transport", "serial"),
+            id="transport",
+            compact=True,
+        )
         yield Horizontal(
-            Input(self.client.port, id="port", compact=True),
+            Input(self.client.port, placeholder="Serial port", id="port", compact=True),
             Button("▼", id="port_list", compact=True),
+            id="serial_fields",
+        )
+        yield Horizontal(
+            Input(getattr(self.client, "host", "") or "", placeholder="Host", id="tcp_host", compact=True),
+            Input(str(getattr(self.client, "tcp_port", 4000)), placeholder="Port", id="tcp_port", compact=True),
+            id="tcp_fields",
+        )
+        yield Horizontal(
+            Input(getattr(self.client, "bt_address", "") or "", placeholder="MAC address", id="bt_address", compact=True),
+            Button("Scan…", id="ble_scan", compact=True),
+            Input(getattr(self.client, "bt_pin", "") or "", placeholder="PIN (optional)", id="bt_pin", compact=True),
+            id="ble_fields",
         )
         if(self.client.connected):
             yield Button("Disconnect", id="disconnect", classes="button", compact=True)
@@ -181,10 +201,6 @@ class Settings(VerticalScroll):
                 ),
                 Label("Region scope"),
                 Input(placeholder="e.g. EU (empty = keep current)", id="region_scope", compact=True),
-                Label("Flood advert interval (h)"),
-                Input(placeholder="3-168 (empty = keep current)", id="adv_interval", compact=True),
-                Label("Zero-hop advert interval (min)"),
-                Input(placeholder="60-240 (empty = keep current)", id="zero_hop_interval", compact=True),
                 Label(""),
                 Button("Save", id="save_settings", classes="button", compact=True, disabled=not self.client.connected),
                 classes="settings_column",
@@ -214,43 +230,56 @@ class Settings(VerticalScroll):
         # Fetch community presets in the background so the UI never blocks.
         self.run_worker(self._load_presets(), exclusive=True)
         self._update_device_info_table()
-        if self.client.connected:
-            # Pre-fill the position/advert fields with the radio's current
-            # values, also in the background.
-            self.run_worker(self._fetch_radio_settings())
+        self._apply_transport_visibility()
+        # Settings can be opened before the radio has connected, so don't
+        # gate this on client.connected at mount time.
+        self.run_worker(
+            self._fetch_radio_settings(), group="radio_settings", exclusive=True
+        )
 
     async def _fetch_radio_settings(self) -> None:
-        """Fill path hash, region scope, advert intervals and position with
-        the values the radio currently reports. Fields the radio cannot
-        report are left untouched ('empty = keep current' semantics)."""
+        """Refresh the radio-backed fields whenever the client connects.
+
+        This handles both opening Settings at startup (before the connection
+        loop finishes) and a radio reconnect while the tab stays open.
+        """
+        was_connected = False
+        while self.is_attached:
+            connected = bool(self.client.connected and self.client.mc is not None)
+            if connected and not was_connected:
+                await self._apply_radio_settings()
+            was_connected = connected
+            await asyncio.sleep(0.5)
+
+    async def _apply_radio_settings(self) -> None:
+        """Fill path hash, region scope and position with the values the radio
+        currently reports. Fields the radio cannot report are left untouched
+        ('empty = keep current' semantics)."""
         try:
             vals = await self.client.get_current_settings()
         except Exception:
             return
-        if not vals:
+        if not vals or not self.is_attached:
             return
 
-        if "path_hash" in vals:
-            try:
-                self.query_one("#path_hash", Select).value = int(vals["path_hash"])
-            except Exception:
-                pass
+        try:
+            if "path_hash" in vals:
+                try:
+                    self.query_one("#path_hash", Select).value = int(vals["path_hash"])
+                except Exception:
+                    pass
 
-        if vals.get("flood_scope"):
-            self.query_one("#region_scope", Input).value = vals["flood_scope"]
+            if vals.get("flood_scope"):
+                self.query_one("#region_scope", Input).value = vals["flood_scope"]
 
-        if "flood_advert_interval" in vals:
-            self.query_one("#adv_interval", Input).value = str(vals["flood_advert_interval"])
+            if "advert_loc_share" in vals:
+                self.query_one("#pos_share", Checkbox).value = vals["advert_loc_share"]
 
-        if "zero_hop_interval" in vals:
-            self.query_one("#zero_hop_interval", Input).value = str(vals["zero_hop_interval"])
-
-        if "advert_loc_share" in vals:
-            self.query_one("#pos_share", Checkbox).value = vals["advert_loc_share"]
-
-        if "lat" in vals and "lon" in vals:
-            self.query_one("#pos_lat", Input).value = f"{vals['lat']:.6f}".rstrip("0").rstrip(".")
-            self.query_one("#pos_lon", Input).value = f"{vals['lon']:.6f}".rstrip("0").rstrip(".")
+            if "lat" in vals and "lon" in vals:
+                self.query_one("#pos_lat", Input).value = f"{vals['lat']:.6f}".rstrip("0").rstrip(".")
+                self.query_one("#pos_lon", Input).value = f"{vals['lon']:.6f}".rstrip("0").rstrip(".")
+        except NoMatches:
+            pass  # Tab was closed while the CLI queries were running
 
     async def _load_presets(self) -> None:
         presets = await asyncio.to_thread(_fetch_presets)
@@ -358,6 +387,72 @@ class Settings(VerticalScroll):
             self.client.port = result
             update_config({"port": result})
 
+    # --- Connection transport (serial / TCP / BLE) ---
+
+    def _apply_transport_visibility(self) -> None:
+        """Show only the fields belonging to the selected transport."""
+        transport = getattr(self.client, "transport", "serial")
+        for wid, name in (
+            ("#serial_fields", "serial"),
+            ("#tcp_fields", "tcp"),
+            ("#ble_fields", "ble"),
+        ):
+            try:
+                self.query_one(wid).display = transport == name
+            except NoMatches:
+                pass
+
+    @on(Select.Changed, "#transport")
+    def transport_changed(self, event: Select.Changed) -> None:
+        value = event.value
+        if value not in ("serial", "tcp", "ble"):
+            return
+        if value == getattr(self.client, "transport", "serial"):
+            # Select fires Changed once on mount with the initial value;
+            # nothing actually changed, so don't nag the user.
+            return
+        self.client.transport = value
+        update_config({"transport": value})
+        self._apply_transport_visibility()
+        self.notify("Restart the app to apply the connection change.")
+
+    @on(Input.Submitted, "#tcp_host")
+    def save_tcp_host(self, event: Input.Submitted) -> None:
+        self.client.host = event.value.strip()
+        update_config({"host": self.client.host})
+
+    @on(Input.Submitted, "#tcp_port")
+    def save_tcp_port(self, event: Input.Submitted) -> None:
+        try:
+            port = int(event.value)
+        except ValueError:
+            self.notify("[red]TCP port must be a number[/red]")
+            return
+        self.client.tcp_port = port
+        update_config({"tcp_port": port})
+
+    @on(Input.Submitted, "#bt_pin")
+    def save_bt_pin(self, event: Input.Submitted) -> None:
+        pin = event.value.strip() or None
+        self.client.bt_pin = pin
+        update_config({"bt_pin": pin})
+
+    @on(Button.Pressed, "#ble_scan")
+    def open_ble_scan(self) -> None:
+        # push_screen_wait requires a worker context
+        self.run_worker(self._ble_scan_flow(), exclusive=True)
+
+    async def _ble_scan_flow(self) -> None:
+        """Scan for MeshCore BLE devices; selection updates config.json."""
+        result = await self.app.push_screen_wait(
+            BlePicker(self.client.bt_address or "")
+        )
+        if result:
+            self.query_one("#bt_address", Input).value = result["address"]
+            self.client.bt_address = result["address"]
+            update_config({"bt_address": result["address"]})
+            self.notify("Restart the app to apply the connection change.")
+
     @on(Button.Pressed, "#refresh_device_info")
     async def refresh_device_info(self) -> None:
         """Re-query the device for its info payload."""
@@ -419,8 +514,6 @@ class Settings(VerticalScroll):
         share = self.query_one("#pos_share", Checkbox).value
         path_hash = self.query_one("#path_hash", Select).value
         scope = self.query_one("#region_scope", Input).value.strip()
-        adv_raw = self.query_one("#adv_interval", Input).value.strip()
-        zh_raw = self.query_one("#zero_hop_interval", Input).value.strip()
 
         lat = lon = None
         # Position is a pair: only validate/apply when both fields are
@@ -440,26 +533,6 @@ class Settings(VerticalScroll):
         if scope and len(scope.encode("utf-8")) >= 31:
             self.notify("[red]Region scope must be under 31 bytes[/red]")
             return
-
-        adv_hours = zh_min = None
-        if adv_raw:
-            try:
-                adv_hours = int(adv_raw)
-            except ValueError:
-                self.notify("[red]Flood advert interval must be whole hours[/red]")
-                return
-            if not 3 <= adv_hours <= 168:
-                self.notify("[red]Flood advert interval must be 3-168 hours[/red]")
-                return
-        if zh_raw:
-            try:
-                zh_min = int(zh_raw)
-            except ValueError:
-                self.notify("[red]Zero-hop interval must be whole minutes[/red]")
-                return
-            if not 60 <= zh_min <= 240:
-                self.notify("[red]Zero-hop interval must be 60-240 minutes[/red]")
-                return
 
         ok = await self.client.save_radio_settings(name, freq, bw, sf, cr, tx)
         if not ok:
@@ -482,12 +555,6 @@ class Settings(VerticalScroll):
         if scope:
             if not await self.client.set_default_flood_scope(scope):
                 failures.append("region scope")
-        if adv_hours is not None:
-            if not await self.client.set_flood_advert_interval(adv_hours):
-                failures.append("flood advert interval")
-        if zh_min is not None:
-            if not await self.client.set_zero_hop_interval(zh_min):
-                failures.append("zero-hop interval")
 
         if failures:
             self.notify(f"[red]Radio saved, but failed: {', '.join(failures)}[/red]")

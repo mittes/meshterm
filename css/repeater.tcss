@@ -41,6 +41,21 @@ RepeaterDashboard {
     width: 100%;
 }
 
+/* Login header row (see RepeaterLogin.compose): saved routing path on
+   the left, reset button on the right — analogous to the contact chat's
+   #messages_header. */
+#login_header {
+    height: auto;
+    margin: 0 1 1 1;
+    align: left middle;
+    border-bottom: solid $secondary;
+}
+
+#login_header #login_path {
+    width: 1fr;
+    margin-right: 1;
+}
+
 .section{
     padding-bottom: 1 ;
     margin-bottom:1;

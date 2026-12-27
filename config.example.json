@@ -1,4 +1,9 @@
 {
-  "data_dir": "~/.local/share/meshterm",
-  "port": "/dev/ttyACM0"
+ "data_dir": "~/.local/share/meshterm",
+ "port": "/dev/ttyACM0",
+ "transport": "serial",
+ "host": "192.168.1.100",
+ "tcp_port": 4000,
+ "bt_address": null,
+ "bt_pin": null
 }

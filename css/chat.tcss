@@ -18,6 +18,13 @@
     margin-right: 1;
 }
 
+/* Saved routing-path indicator in the contact chat header; clickable
+   to reset (see Contact_chat.reset_path). */
+#messages_header #chat_path {
+    width: 1fr;
+    margin-left: 1;
+}
+
 #messages_header #actionFavorite,
 #messages_header #actionSaveHistory,
 #messages_header #actionDelete{

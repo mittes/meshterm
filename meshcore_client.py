@@ -1,5 +1,7 @@
 
 import asyncio
+import logging
+import os
 import random
 import time
 from hashlib import sha256
@@ -7,6 +9,35 @@ from meshcore import MeshCore, EventType
 from meshcore.packets import AdvType
 
 from storage import KIND_CHANNEL, KIND_CONTACT, channel_fingerprint
+
+
+def format_contact_path(contact):
+    """En rad som beskriver en kontakts sparade routing-path.
+
+    Path-fälten (out_path/out_path_len/out_path_hash_mode) finns direkt
+    i kontaktordboken från meshcore_py. out_path_len == -1 betyder
+    flood (ingen path). Returnerar en txt-sträng att visa i UI:t, t.ex.
+    "flood (ingen path)" eller "2 hops (ab12cd34)".
+    """
+    if not contact:
+        return "?"
+    hops = contact.get("out_path_len", -1)
+    if hops == -1:
+        return "(Flood)"
+    if hops == 0:
+        return "(Direkt)"
+    mode = contact.get("out_path_hash_mode", 0)
+    path = contact.get("out_path") or ""
+    # Varje hopp är path-hash_mode+1 bytes = 2*(mode+1) hex-tecken.
+    size = 2 * (mode + 1)
+    hashes = [path[i : i + size] for i in range(0, min(len(path), hops * size), size)]
+    plural = "hop" if hops != 1 else "hops"
+    detail = ", ".join(hashes) if hashes else ""
+    if detail:
+        return f"({hops} {plural} ({detail}))"
+    return f"({hops} {plural})"
+
+logger = logging.getLogger("meshterm")
 
 
 class MeshCoreClient:
@@ -18,11 +49,25 @@ class MeshCoreClient:
         heartbeat_interval=30,
         heartbeat_timeout=10,
         store=None,
+        transport="serial",
+        host="",
+        tcp_port=4000,
+        bt_address=None,
+        bt_pin=None,
     ):
         self.port = port
         self.retry_interval = retry_interval
         self.heartbeat_interval = heartbeat_interval
         self.heartbeat_timeout = heartbeat_timeout
+
+        # Transport: "serial" (USB/UART), "tcp" (WiFi serial bridge) or
+        # "ble" (Bluetooth Low Energy). Only the connect step differs;
+        # everything above the transport is identical.
+        self.transport = transport
+        self.host = host
+        self.tcp_port = tcp_port
+        self.bt_address = bt_address
+        self.bt_pin = bt_pin
 
         self.mc = None
         self.running = False
@@ -102,6 +147,25 @@ class MeshCoreClient:
         if self.on_status:
             self.on_status(status, message)
 
+    async def _create_connection(self):
+        """Create the MeshCore instance for the configured transport."""
+        # only_error=True: meshcore's own logger stays at ERROR level so it
+        # never floods the log with per-packet debug output. Our own
+        # diagnostics go through the "meshterm" logger instead. Under
+        # MESHTERM_DEBUG the library's DEBUG log (raw received frames) is
+        # wanted, so leave the level alone and let main.py's logging
+        # setup decide.
+        only_error = not os.environ.get("MESHTERM_DEBUG")
+        if self.transport == "tcp":
+            return await MeshCore.create_tcp(self.host, self.tcp_port, only_error=only_error)
+        if self.transport == "ble":
+            return await MeshCore.create_ble(
+                address=self.bt_address,
+                pin=self.bt_pin,
+                only_error=only_error,
+            )
+        return await MeshCore.create_serial(self.port, only_error=only_error)
+
     async def start(self):
         if self.running:
             return
@@ -121,7 +185,7 @@ class MeshCoreClient:
                 self.notify("connecting", "Connecting...")
 
                 try:
-                    self.mc = await MeshCore.create_serial(self.port,debug=True)
+                    self.mc = await self._create_connection()
 
                     self.mc.subscribe(
                         EventType.DISCONNECTED,
@@ -852,53 +916,85 @@ class MeshCoreClient:
         })
         return True
 
-    async def _run_cli(self, cmd):
-        """Run a firmware CLI command. Only a CLI_REPLY counts as success -
-        the firmware answers plain commands with OK, but run_cli_command
-        specifically waits for the CLI reply packet."""
-        if self.mc is None or not self.connected:
+    @staticmethod
+    def _cli_reply_is_error(text):
+        """True when a CLI reply means the command was rejected or unknown."""
+        if not text:
             return False
-        try:
-            res = await self.mc.commands.run_cli_command(cmd)
-            if res.type == EventType.ERROR:
-                return False
-        except Exception:
-            return False
-        return True
+        low = text.strip().lower()
+        return (
+            low.startswith("unknown command")
+            or low.startswith("unknown config")
+            or low.startswith("??:")
+            or low.startswith("error")
+            or low.startswith("err:")
+            or low.startswith("(err")
+        )
 
-    async def _get_cli_value(self, cmd):
-        """Run a firmware CLI command and return the reply value.
+    @staticmethod
+    def _cli_value_from(text):
+        """Extract 'value' from a firmware '> value' CLI reply."""
+        if not text:
+            return None
+        # Companion CLI can reflect a two-character 'xx|' request prefix.
+        if len(text) > 3 and text[2] == "|":
+            text = text[3:].strip()
+        if not text.startswith(">"):
+            return None
+        return text[1:].strip() or None
 
-        The firmware answers 'get ...' commands with a CLI_REPLY whose
-        text is '> value' (an unknown command answers 'unknown config:
-        ...' without the '> ' prefix, which is treated as no value).
-        Returns None on error, timeout or offline.
+    async def _cli_reply(self, cmd):
+        """Run a firmware CLI command and return its raw reply text.
+
+        Returns None on error, timeout or offline. Local companion CLI
+        replies are near-instant; the short timeout keeps the UI responsive
+        on firmware that does not implement CMD_RUN_CLI_COMMAND at all.
         """
         if self.mc is None or not self.connected:
             return None
         try:
-            res = await self.mc.commands.run_cli_command(cmd)
+            res = await asyncio.wait_for(
+                self.mc.commands.run_cli_command(cmd), timeout=3.0
+            )
             if res.type == EventType.ERROR:
                 return None
             text = (res.payload or {}).get("text", "")
         except Exception:
             return None
-        text = text.strip()
-        if not text.startswith(">"):
-            return None
-        text = text[1:].strip()
+        text = str(text).strip()
+        # Companion CLI reflects a two-character 'xx|' request prefix.
+        if len(text) > 3 and text[2] == "|":
+            text = text[3:].strip()
         return text or None
+
+    async def _run_cli(self, cmd):
+        """Run a firmware CLI command. Only a CLI_REPLY counts as success -
+        the firmware answers plain commands with OK, but run_cli_command
+        specifically waits for the CLI reply packet. Error/unknown replies
+        still arrive as CLI_REPLY, so check the text as well."""
+        text = await self._cli_reply(cmd)
+        if text is None or self._cli_reply_is_error(text):
+            return False
+        return True
+
+    async def _get_cli_value(self, cmd):
+        """Run a firmware CLI 'get ...' command and return the reply value.
+
+        The firmware answers supported 'get ...' commands with '> value';
+        unknown commands answer 'Unknown command' or '??: ...' (or 'unknown
+        config: ...' on older firmware), which are treated as no value.
+        Returns None on error, timeout or offline.
+        """
+        return self._cli_value_from(await self._cli_reply(cmd))
 
     async def get_current_settings(self):
         """Read the radio's current values for the Settings screen fields.
 
         Returns a dict with any of:
-            path_hash             int 0-2 (device query payload)
-            flood_scope           str   (empty/absent when no scope is set)
-            flood_advert_interval int   hours   (CLI 'get flood.advert.interval')
-            zero_hop_interval     int   minutes (CLI 'get advert.interval')
-            advert_loc_share      bool  (CLI 'get advert.loc')
-            lat / lon             float (CLI 'get lat' / 'get lon')
+            path_hash        int  0-2 (device query payload)
+            flood_scope      str       (empty/absent when no scope is set)
+            advert_loc_share bool      (CLI 'get advert.loc')
+            lat / lon        float     (CLI 'get lat' / 'get lon')
         Values the radio cannot report are simply absent, so callers can
         keep their 'empty = unchanged' semantics.
         """
@@ -923,20 +1019,6 @@ class MeshCoreClient:
             pass
 
         # The rest are firmware CLI 'get' commands replying '> value'.
-        v = await self._get_cli_value("get flood.advert.interval")
-        if v is not None:
-            try:
-                out["flood_advert_interval"] = int(v)
-            except ValueError:
-                pass
-
-        v = await self._get_cli_value("get advert.interval")
-        if v is not None:
-            try:
-                out["zero_hop_interval"] = int(v)
-            except ValueError:
-                pass
-
         v = await self._get_cli_value("get advert.loc")
         if v is not None:
             out["advert_loc_share"] = v.lower() == "share"
@@ -994,6 +1076,32 @@ class MeshCoreClient:
             return False
         return True
 
+    async def reset_contact_path(self, public_key):
+        """Clears a contact's saved routing path on the device (CMD 0x0d).
+
+        The radio then floods messages to the contact again instead of
+        using a possibly stale path (e.g. one saved by another app).
+        The local contact dict is updated by meshcore_py itself.
+        """
+        if self.mc is None or not self.connected:
+            return False
+        try:
+            key = bytes.fromhex(public_key)
+            if len(key) < 32:
+                # reset_path needs the full 32-byte key; resolve it via
+                # the contact book when the caller only has a prefix.
+                contact = self.mc.get_contact_by_key_prefix(public_key)
+                if contact:
+                    key = bytes.fromhex(contact.get("public_key", ""))
+            if len(key) < 32:
+                return False
+            res = await self.mc.commands.reset_path(key)
+            if res.type == EventType.ERROR:
+                return False
+        except Exception:
+            return False
+        return True
+
     async def set_default_flood_scope(self, scope):
         """Default region scope for adverts/messages. None resets it."""
         if self.mc is None or not self.connected:
@@ -1005,14 +1113,6 @@ class MeshCoreClient:
         except Exception:
             return False
         return True
-
-    async def set_flood_advert_interval(self, hours):
-        """Flood advert interval in hours (firmware range 3-168)."""
-        return await self._run_cli(f"set flood.advert.interval {int(hours)}")
-
-    async def set_zero_hop_interval(self, minutes):
-        """Zero-hop advert interval in minutes (firmware range 60-240)."""
-        return await self._run_cli(f"set advert.interval {int(minutes)}")
 
     async def set_private_key(self, key_hex):
         if self.mc is None or not self.connected:
@@ -1074,7 +1174,16 @@ class MeshCoreClient:
             "permissions" (raw permission byte) on success, otherwise None.
         """
         if self.mc is None or not self.connected:
+            logger.warning(
+                "login: aborting, not connected (mc=%s, connected=%s)",
+                self.mc is not None, self.connected,
+            )
             return False, None
+
+        logger.info(
+            "login: sending LOGIN_REQ to %s… (password: %s)",
+            str(public_key)[:12], "set" if password else "empty (guest/ACL)",
+        )
 
         received = asyncio.Event()
         box = {}
@@ -1085,15 +1194,37 @@ class MeshCoreClient:
                 or (event.payload or {}).get("pubkey_prefix")
                 or ""
             )
+            logger.info("login: got %s (pubkey_prefix=%r)", event.type, prefix)
             if not prefix or prefix.lower() == public_key[:12].lower():
                 box["event"] = event
                 received.set()
+            else:
+                logger.info(
+                    "login: ignoring %s — prefix does not match %s…",
+                    event.type, str(public_key)[:12],
+                )
+
+        # Some firmware revisions answer logins with a binary response
+        # instead of LOGIN_SUCCESS/LOGIN_FAILED. Subscribe so we can see
+        # (and log) those too — they would otherwise be silently dropped.
+        binary_seen = []
+
+        def on_binary(event):
+            payload = event.payload or {}
+            binary_seen.append(payload)
+            logger.info(
+                "login: got BINARY_RESPONSE tag=%s data=%s",
+                payload.get("tag"), payload.get("data"),
+            )
 
         sub_success = self.mc.subscribe(EventType.LOGIN_SUCCESS, on_login_event)
         sub_failed = self.mc.subscribe(EventType.LOGIN_FAILED, on_login_event)
+        sub_binary = self.mc.subscribe(EventType.BINARY_RESPONSE, on_binary)
         try:
             res = await self.mc.commands.send_login(public_key, password)
+            logger.info("login: send_login ack -> %s %s", res.type, res.payload)
             if res.type == EventType.ERROR:
+                logger.warning("login: send_login failed: %s", res.payload)
                 return False, None
 
             # The firmware's suggested_timeout is in ms (×800 units); fallback
@@ -1101,23 +1232,33 @@ class MeshCoreClient:
             suggested = (res.payload or {}).get("suggested_timeout", 0)
             wait = suggested / 800 if suggested else 15.0
             wait = min(wait, timeout)
+            logger.info("login: waiting up to %.1f s for the repeater's answer", wait)
 
             try:
                 await asyncio.wait_for(received.wait(), timeout=wait)
             except asyncio.TimeoutError:
+                logger.warning(
+                    "login: no LOGIN_SUCCESS/LOGIN_FAILED within %.1f s — "
+                    "the repeater stayed silent (wrong password, key not in "
+                    "its ACL, or no route back to this client)", wait,
+                )
                 return False, None
 
             event = box["event"]
             if event.type == EventType.LOGIN_FAILED:
+                logger.warning("login: repeater answered LOGIN_FAILED")
                 return False, None
 
+            logger.info("login: success, payload=%s", event.payload)
             return True, dict(event.payload or {})
         except Exception:
+            logger.exception("login: unexpected error")
             return False, None
         finally:
             if self.mc is not None:
                 self.mc.unsubscribe(sub_success)
                 self.mc.unsubscribe(sub_failed)
+                self.mc.unsubscribe(sub_binary)
 
     async def logout_repeater(self, public_key):
         """Fire-and-forget logout (LOGOUT_REQ 0x1d) toward a repeater."""

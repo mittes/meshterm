@@ -5,12 +5,13 @@ from rich.markup import escape
 from textual import on, events
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import CenterMiddle, Container, Horizontal, Vertical, VerticalScroll
+from textual.containers import CenterMiddle, Container, Horizontal, HorizontalGroup, Vertical, VerticalScroll
 from textual.css.query import NoMatches
 from textual.widgets import Label, Input, Checkbox, Button, Rule, Static, Collapsible, RichLog,DataTable
 
 from screens.confirm_dialog import ConfirmDialog
 from interface_modules.sidebar import MeshSidebar
+from meshcore_client import format_contact_path
 from storage import KIND_CONTACT
 
 
@@ -164,6 +165,15 @@ class RepeaterLogin(Container):
         connected = self.repeater.client.connected
         has_saved = bool(self.repeater.client.remembered_passwords.get(self.repeater.public_key))
 
+        # Header row (like Contact_chat's #messages_header): the radio's
+        # saved routing path for this contact. Click it to reset the path
+        # (see _reset_path_flow). A stale path (e.g. saved by another app)
+        # can make login and CLI commands time out.
+        with HorizontalGroup(id="login_header"):
+            path = Label(self._path_markup(), id="login_path", markup=True)
+            path.tooltip = "Path — click to reset"
+            yield path
+
         # CenterMiddle does NOT center multiple direct children
         # horizontally (its align: center middle only works for a single
         # child). The form is therefore wrapped in a single Vertical that
@@ -181,6 +191,18 @@ class RepeaterLogin(Container):
                     yield Button("Login with saved password", compact=True, id="login_saved", disabled=not connected)
                 yield Static("", id="login_status", markup=True)
 
+    def _path_markup(self):
+        contact = self.repeater.contact
+        if not contact:
+            return "[dim]No saved path info (contact not in book)[/dim]"
+        return f"{format_contact_path(contact)}"
+
+    def _refresh_path(self) -> None:
+        try:
+            self.query_one("#login_path", Static).update(self._path_markup())
+        except NoMatches:
+            pass
+
     @on(Button.Pressed)
     async def on_button_pressed(self, event: Button.Pressed) -> None:
         if self._busy:
@@ -193,6 +215,37 @@ class RepeaterLogin(Container):
             await self._login("")
         elif bid == "login_saved":
             await self._login(self.repeater.client.remembered_passwords.get(self.repeater.public_key, ""))
+
+    @on(events.Click, "#login_path")
+    def reset_path(self) -> None:
+        """Ask for confirmation, then reset the saved routing path."""
+        # push_screen_wait requires a worker context
+        self.run_worker(self._reset_path_flow(), exclusive=True)
+
+    async def _reset_path_flow(self):
+        result = await self.app.push_screen_wait(
+            ConfirmDialog(
+                f"Reset the saved routing path to \"{self.repeater.repeater_name}\"?\n"
+                "The radio will flood messages to the contact again\n"
+                "instead of using a possibly stale path."
+            )
+        )
+        if not result:
+            return
+
+        ok = await self.repeater.client.reset_contact_path(self.repeater.public_key)
+        if ok:
+            self._refresh_path()
+            self.app.notify(
+                "Routing path reset — flooding again",
+                timeout=3,
+            )
+        else:
+            self.app.notify(
+                "The path could not be reset.",
+                title="Reset failed",
+                timeout=5,
+            )
 
     def _status(self, message):
         try:
