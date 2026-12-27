@@ -732,7 +732,7 @@ class RepeaterDashboard(VerticalScroll):
     @staticmethod
     def _sep_row():
         """Dim horizontal separator row for the status table."""
-        return Text("─" * 42, style="dim")
+        return Text("─" * 10, style="dim")
 
     def _render_status(self, data):
         table = self.query_one("#rep_status", DataTable)
