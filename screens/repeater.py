@@ -2,6 +2,7 @@ import asyncio
 import time
 
 from rich.markup import escape
+from rich.text import Text
 from textual import on, events
 from textual.app import ComposeResult
 from textual.binding import Binding
@@ -721,6 +722,11 @@ class RepeaterDashboard(VerticalScroll):
 
     # ---------- Renderers (one per section; editing will be built on them later) ----------
 
+    @staticmethod
+    def _sep_row():
+        """Dim horizontal separator row for the status table."""
+        return Text("─" * 42, style="dim")
+
     def _render_status(self, data):
         table = self.query_one("#rep_status", DataTable)
         table.clear(columns=True)
@@ -730,14 +736,17 @@ class RepeaterDashboard(VerticalScroll):
             table.add_row("-", "No response from repeater")
             return
 
+        sep = _sep_row()
         rows = [
             ("Battery", f"{data.get('bat')} mV"),
             ("Uptime", _fmt_timeago(data.get('uptime'))),
             ("Airtime TX", f"{data.get('airtime')} ms"),
             ("Airtime RX", f"{data.get('rx_airtime')} ms"),
+            (sep, ""),
             ("Noise floor", f"{data.get('noise_floor')} dBm"),
             ("Last RSSI", f"{data.get('last_rssi')} dBm"),
             ("Last SNR", str(data.get('last_snr'))),
+            (sep, ""),
             ("RX/TX", f"{data.get('nb_recv')} recv / {data.get('nb_sent')} sent"),
             ("Flood RX/TX", f"{data.get('recv_flood')} / {data.get('sent_flood')}"),
             ("Direct RX/TX", f"{data.get('recv_direct')} / {data.get('sent_direct')}"),
