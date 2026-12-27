@@ -1,4 +1,5 @@
 import asyncio
+import re
 import time
 
 from rich.markup import escape
@@ -819,7 +820,23 @@ class RepeaterDashboard(VerticalScroll):
     def _render_regions(self, data):
         if not data:
             return "[dim]No response[/dim]"
-        return str(data)
+        # req_regions_sync returns a CSV of flood-allowed region names,
+        # e.g. "*,cz,cz-jmk,cz-jmk-msk". Region names are hyphen-separated
+        # paths (parent-child-grandchild), so render them as a tree;
+        # implicit parents are shown even if only leaf regions are set.
+        names = [n for n in re.split(r"[,\s]+", str(data)) if n]
+        if not names:
+            return "[dim]No regions configured[/dim]"
+        seen = set()
+        lines = []
+        for name in sorted(set(names)):
+            parts = name.split("-")
+            for i in range(1, len(parts) + 1):
+                node = "-".join(parts[:i])
+                if node not in seen:
+                    seen.add(node)
+                    lines.append("  " * (i - 1) + escape(node))
+        return "\n".join(lines)
 
     def _render_neighbors(self, data):
         table = self.query_one("#rep_neighbors", DataTable)
