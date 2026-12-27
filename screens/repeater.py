@@ -6,7 +6,7 @@ from textual import on, events
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import CenterMiddle, Container, Horizontal, HorizontalGroup, Vertical, VerticalScroll
-from textual.css.query import NoMatches
+from textual.css.query import NoMatches, WrongType
 from textual.widgets import Label, Input, Checkbox, Button, Rule, Static, Collapsible, RichLog,DataTable
 
 from screens.confirm_dialog import ConfirmDialog
@@ -291,6 +291,29 @@ class RepeaterLogin(Container):
         await repeater.show_dashboard()
 
 
+class SectionCollapsible(Collapsible):
+    """Collapsible that renders an extra widget row next to its title.
+
+    Plain Collapsible only allows content below the title; this subclass
+    puts `header` widgets on the same line as the title itself.
+    """
+
+    def __init__(self, *children, header=None, **kwargs):
+        super().__init__(*children, **kwargs)
+        if header is None:
+            header = []
+        elif not isinstance(header, (list, tuple)):
+            header = [header]
+        self._header = list(header)
+
+    def compose(self) -> ComposeResult:
+        with Horizontal(classes="rep_header_row"):
+            yield self._title
+            yield from self._header
+        with self.Contents():
+            yield from self._contents_list
+
+
 class RepeaterDashboard(VerticalScroll):
     """Dashboard with the repeater's sections plus a console for remote CLI.
     Each section has stable ids and a ⟳-refresh button; editing will be
@@ -550,19 +573,30 @@ class RepeaterDashboard(VerticalScroll):
         return f"?({hop_hash})" if hop_hash else "?"
 
     def _compose_section(self, key):
-        """Builds a section (Collapsible with ⟳-button, hint and content).
+        """Builds a section (Collapsible with ⟳-button and hint in the
+        title row, plus the content below).
         Used with `yield from` in compose for both columns."""
-        with Collapsible(
+        bar = Horizontal(
+            Button("⟳", compact=True, id=f"rep_refresh_{key}", classes="rep_refresh"),
+            Static("", id=f"rep_hint_{key}", markup=True, classes="rep_hint"),
+        )
+        with SectionCollapsible(
             title=SECTION_TITLES[key],
             id=f"rep_sec_{key}",
             classes="section",
             collapsed=False,
+            header=bar,
         ):
-            with Horizontal(classes="rep_sec_bar"):
-                yield Button("⟳", compact=True, id=f"rep_refresh_{key}", classes="rep_refresh")
-                yield Static("", id=f"rep_hint_{key}", markup=True)
             if key == "neighbors":
                 yield DataTable(id="rep_neighbors")
+            elif key == "telemetry":
+                yield DataTable(id="rep_telemetry")
+            elif key == "status":
+                yield DataTable(id="rep_status")
+            elif key == "acl":
+                yield DataTable(id="rep_acl")
+            elif key == "owner":
+                yield DataTable(id="rep_owner")
             else:
                 yield Static("[dim]Not loaded yet[/dim]", id=f"rep_{key}", markup=True)
 
@@ -674,7 +708,9 @@ class RepeaterDashboard(VerticalScroll):
     def _set_content(self, key, text):
         try:
             self.query_one(f"#rep_{key}", Static).update(text)
-        except NoMatches:
+        except (NoMatches, WrongType):
+            # DataTable sections (status, telemetry, acl) render
+            # themselves — nothing to update here.
             pass
 
     def _set_hint(self, key, text):
@@ -686,30 +722,38 @@ class RepeaterDashboard(VerticalScroll):
     # ---------- Renderers (one per section; editing will be built on them later) ----------
 
     def _render_status(self, data):
+        table = self.query_one("#rep_status", DataTable)
+        table.clear(columns=True)
+        table.add_columns("Field", "Value")
+
         if not data:
-            return "[dim]No response from repeater[/dim]"
-        lines = [
-            f"Battery:              {data.get('bat')} mV",
-            f"Uptime:               {_fmt_timeago(data.get('uptime'))}",
-            f"Airtime TX:           {data.get('airtime')} ms",
-            f"Airtime RX:           {data.get('rx_airtime')} ms",
-            "--------------------------------------------",
-            f"Noise floor:          {data.get('noise_floor')} dBm",
-            f"Last RSSI:            {data.get('last_rssi')} dBm",
-            f"Last SNR:             {data.get('last_snr')}",
-            "--------------------------------------------",
-            f"RX/TX:                {data.get('nb_recv')} recv / {data.get('nb_sent')} sent",
-            f"Flood RX/TX:          {data.get('recv_flood')} / {data.get('sent_flood')}",
-            f"Direct RX/TX:         {data.get('recv_direct')} / {data.get('sent_direct')}",
-            f"Dups:                 {data.get('direct_dups')} direct / {data.get('flood_dups')} flood",
+            table.add_row("-", "No response from repeater")
+            return
+
+        rows = [
+            ("Battery", f"{data.get('bat')} mV"),
+            ("Uptime", _fmt_timeago(data.get('uptime'))),
+            ("Airtime TX", f"{data.get('airtime')} ms"),
+            ("Airtime RX", f"{data.get('rx_airtime')} ms"),
+            ("Noise floor", f"{data.get('noise_floor')} dBm"),
+            ("Last RSSI", f"{data.get('last_rssi')} dBm"),
+            ("Last SNR", str(data.get('last_snr'))),
+            ("RX/TX", f"{data.get('nb_recv')} recv / {data.get('nb_sent')} sent"),
+            ("Flood RX/TX", f"{data.get('recv_flood')} / {data.get('sent_flood')}"),
+            ("Direct RX/TX", f"{data.get('recv_direct')} / {data.get('sent_direct')}"),
+            ("Dups", f"{data.get('direct_dups')} direct / {data.get('flood_dups')} flood"),
         ]
         if data.get("recv_errors") is not None:
-            lines.append(
-            f"RX errors:            {data.get('recv_errors')}"
-            )
-        return "\n".join(lines)
+            rows.append(("RX errors", str(data.get('recv_errors'))))
+
+        for field, value in rows:
+            table.add_row(field, value)
 
     def _render_telemetry(self, data):
+        table = self.query_one("#rep_telemetry", DataTable)
+        table.clear(columns=True)
+        table.add_columns("Ch", "Sensor", "Value")
+
         # req_telemetry_sync returns the readings list directly
         # (old dict format with "lpp" key kept as fallback)
         if isinstance(data, list):
@@ -717,9 +761,15 @@ class RepeaterDashboard(VerticalScroll):
         else:
             readings = (data or {}).get("lpp") or []
         if not readings:
-            return "[dim]No telemetry readings[/dim]"
-        lines = [f"{r.get('type', '?')}: {_fmt_value(r.get('value'))}" for r in readings]
-        return "\n".join(lines)
+            table.add_row("-", "No telemetry readings", "-")
+            return
+
+        for r in readings:
+            table.add_row(
+                str(r.get("channel", "-")),
+                str(r.get("type", "?")),
+                _fmt_value(r.get("value")),
+            )
 
     def _render_radio(self, data):
         # The companion protocol has no readback for remote radio
@@ -727,6 +777,10 @@ class RepeaterDashboard(VerticalScroll):
         return "[dim]Readback of remote radio settings is not supported by the companion protocol.[/dim]"
 
     def _render_acl(self, data):
+        table = self.query_one("#rep_acl", DataTable)
+        table.clear(columns=True)
+        table.add_columns("Node", "Role")
+
         # req_acl_sync returns the ACL list directly
         # (old dict format with "acl_data" key kept as fallback)
         if isinstance(data, list):
@@ -734,17 +788,17 @@ class RepeaterDashboard(VerticalScroll):
         else:
             entries = (data or {}).get("acl_data") or []
         if not entries:
-            return "[dim]ACL empty or no response[/dim]"
+            table.add_row("-", "ACL empty or no response")
+            return
+
         client = self.repeater.client
-        lines = []
         for entry in entries:
             key = entry.get("key", "")
             # ACL keys are prefixes (12 hex chars); the name is looked up
             # in the local contact book, otherwise fall back to the key
             name = client.contact_name(key) or key
             role = PERM_ROLES.get(entry.get("perm", 0) & 0x03, "?")
-            lines.append(f"{name}  {role}")
-        return "\n".join(lines)
+            table.add_row(name, role)
 
     def _render_regions(self, data):
         if not data:
@@ -790,14 +844,17 @@ class RepeaterDashboard(VerticalScroll):
             table.add_row("No neighbors found", "-", "-")
 
     def _render_owner(self, data):
+        table = self.query_one("#rep_owner", DataTable)
+        table.clear(columns=True)
+        table.add_columns("Field", "Value")
+
         if not data:
-            return "[dim]No response (requires firmware ver. level 2+)[/dim]"
-        lines = [
-            f"Firmware: {data.get('firmware_version', '?')}",
-            f"Name:     {data.get('name', '?')}",
-            f"Owner:    {data.get('owner', '?')}",
-        ]
-        return "\n".join(lines)
+            table.add_row("-", "No response (requires firmware ver. level 2+)")
+            return
+
+        table.add_row("Firmware", str(data.get("firmware_version", "?")))
+        table.add_row("Name", str(data.get("name", "?")))
+        table.add_row("Owner", str(data.get("owner", "?")))
 
     # ---------- Console (remote CLI) ----------
 

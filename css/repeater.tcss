@@ -41,6 +41,13 @@ RepeaterDashboard {
     width: 100%;
 }
 
+RepeaterDashboard Collapsible {
+    border-top: none;
+}
+RepeaterDashboard Collapsible > Contents {
+    padding: 1;
+}
+
 /* Login header row (see RepeaterLogin.compose): saved routing path on
    the left, reset button on the right — analogous to the contact chat's
    #messages_header. */
@@ -100,6 +107,16 @@ RepeaterDashboard {
 
 #rep_logout {
     margin-left: 1;
+}
+
+/* Header row of a section: ⟳-button and "last updated" hint sit on the
+   same line as the Collapsible title (see SectionCollapsible). */
+.rep_header_row {
+    height: 1;
+}
+
+.rep_header_row Button {
+    height: 1;
 }
 
 .rep_sec_bar {
