@@ -1297,15 +1297,6 @@ class MeshCoreClient:
         except Exception:
             return None
 
-    async def repeater_regions(self, public_key):
-        """Allowed regions (anonymous request, requires no login)."""
-        if self.mc is None or not self.connected:
-            return None
-        try:
-            return await self.mc.commands.req_regions_sync(public_key)
-        except Exception:
-            return None
-
     async def repeater_neighbours(self, public_key):
         """The repeater's neighbours (REQ_NEIGHBOURS)."""
         if self.mc is None or not self.connected:

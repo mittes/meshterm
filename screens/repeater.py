@@ -698,7 +698,11 @@ class RepeaterDashboard(VerticalScroll):
             data = await client.repeater_acl(self.repeater.public_key)
             self._set_content(key, self._render_acl(data))
         elif key == "regions":
-            data = await client.repeater_regions(self.repeater.public_key)
+            # The binary regions request only returns a flat CSV of
+            # flood-allowed names — no hierarchy, no flags. The remote
+            # CLI "region" command returns the full indented tree with
+            # F (flood-allowed) markers, so use that instead.
+            data = await client.repeater_cli(self.repeater.public_key, "region")
             self._set_content(key, self._render_regions(data))
         elif key == "neighbors":
             data = await client.repeater_neighbours(self.repeater.public_key)
@@ -819,24 +823,42 @@ class RepeaterDashboard(VerticalScroll):
 
     def _render_regions(self, data):
         if not data:
-            return "[dim]No response[/dim]"
-        # req_regions_sync returns a CSV of flood-allowed region names,
-        # e.g. "*,cz,cz-jmk,cz-jmk-msk". Region names are hyphen-separated
-        # paths (parent-child-grandchild), so render them as a tree;
-        # implicit parents are shown even if only leaf regions are set.
-        names = [n for n in re.split(r"[,\s]+", str(data)) if n]
-        if not names:
+            return "[dim]No response (the CLI requires a login)[/dim]"
+        # The CLI "region" command returns an indented tree, one space
+        # per level, with "F" marking flood-allowed regions and "^" the
+        # home region, e.g.:
+        #   * F
+        #   cz
+        #    cz-jmk F
+        # Render it back as an indented tree (2 spaces per level) and
+        # colorize the markers.
+        out = []
+        for raw in str(data).splitlines():
+            if not raw.strip():
+                continue
+            indent = len(raw) - len(raw.lstrip(" "))
+            line = raw.strip()
+            # Firmware format is "name[^][ F]": strip the flood flag first,
+            # then the home marker (region names can't contain ^ or spaces).
+            flag = ""
+            m = re.search(r"(?:\s|\[)F\]?$", line)
+            if m:
+                flag = line[m.start():].strip()  # "F" or "[F]"
+                line = line[:m.start()].rstrip()
+            home = ""
+            if line.endswith("^"):
+                home = "^"
+                line = line[:-1].rstrip()
+            rendered = "  " * indent + escape(line)
+            if home:
+                rendered += " [yellow]^[/yellow]"
+            if flag:
+                rendered += " [green]F[/green]"
+            out.append(rendered)
+        if not out:
             return "[dim]No regions configured[/dim]"
-        seen = set()
-        lines = []
-        for name in sorted(set(names)):
-            parts = name.split("-")
-            for i in range(1, len(parts) + 1):
-                node = "-".join(parts[:i])
-                if node not in seen:
-                    seen.add(node)
-                    lines.append("  " * (i - 1) + escape(node))
-        return "\n".join(lines)
+        out.append("[dim]F = flood allowed · ^ = home region[/dim]")
+        return "\n".join(out)
 
     def _render_neighbors(self, data):
         table = self.query_one("#rep_neighbors", DataTable)
