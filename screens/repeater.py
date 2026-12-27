@@ -830,8 +830,8 @@ class RepeaterDashboard(VerticalScroll):
         #   * F
         #   cz
         #    cz-jmk F
-        # Render it back as an indented tree (2 spaces per level) and
-        # colorize the markers.
+        # Render it back as an indented tree (1 space per level, like
+        # the firmware) and colorize the markers.
         out = []
         for raw in str(data).splitlines():
             if not raw.strip():
@@ -849,7 +849,7 @@ class RepeaterDashboard(VerticalScroll):
             if line.endswith("^"):
                 home = "^"
                 line = line[:-1].rstrip()
-            rendered = "  " * indent + escape(line)
+            rendered = " " * indent + escape(line)
             if home:
                 rendered += " [yellow]^[/yellow]"
             if flag:
