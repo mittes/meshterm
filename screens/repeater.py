@@ -711,8 +711,15 @@ class RepeaterDashboard(VerticalScroll):
             self.query_one(f"#rep_{key}", Static).update(text)
         except (NoMatches, WrongType):
             # DataTable sections (status, telemetry, acl) render
-            # themselves — nothing to update here.
-            pass
+            # themselves — but error strings must still be visible.
+            if isinstance(text, str):
+                try:
+                    table = self.query_one(f"#rep_{key}", DataTable)
+                    table.clear(columns=True)
+                    table.add_columns("Error")
+                    table.add_row(Text.from_markup(text))
+                except NoMatches:
+                    pass
 
     def _set_hint(self, key, text):
         try:
@@ -736,7 +743,7 @@ class RepeaterDashboard(VerticalScroll):
             table.add_row("-", "No response from repeater")
             return
 
-        sep = _sep_row()
+        sep = self._sep_row()
         rows = [
             ("Battery", f"{data.get('bat')} mV"),
             ("Uptime", _fmt_timeago(data.get('uptime'))),
