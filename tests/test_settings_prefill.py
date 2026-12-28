@@ -2,7 +2,8 @@
 
 Covers both halves of the pre-fill feature:
   1. MeshCoreClient.get_current_settings() parses the firmware CLI
-     'get ...' replies (via _get_cli_value) into a plain dict.
+     'get ...' replies (via meshcore_client.cli.get_cli_value) into a
+     plain dict.
   2. The Settings screen fills its remaining radio-backed fields from that
      dict, including when the radio connects after Settings was opened.
 """
@@ -14,6 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 
 from meshcore import EventType
 from meshcore_client import MeshCoreClient
+from meshcore_client.cli import run_cli
 from interface import MeshTerm
 from screens.Settings import Settings as SettingsScreen
 from textual.widgets import Checkbox, Input, Select
@@ -85,20 +87,20 @@ async def test_client_parsing():
     vals = await client.get_current_settings()
     assert "advert_loc_share" not in vals and "lat" not in vals, vals
 
-    # Error text returned as CLI_REPLY must also be recognised by _run_cli.
+    # Error text returned as CLI_REPLY must also be recognised by run_cli.
     for text in ("Unknown command", "??: foo", "unknown config: foo",
                  "xx|Unknown command", "Error: bad params"):
         commands = FakeCommands({
             "gps setloc": FakeRes(EventType.CLI_REPLY, {"text": text}),
         })
         client.mc = type("MC", (), {"commands": commands})()
-        assert await client._run_cli("gps setloc") is False, text
+        assert await run_cli(client.mc, "gps setloc") is False, text
 
     commands = FakeCommands({
         "gps setloc": FakeRes(EventType.CLI_REPLY, {"text": "> OK"}),
     })
     client.mc = type("MC", (), {"commands": commands})()
-    assert await client._run_cli("gps setloc") is True
+    assert await run_cli(client.mc, "gps setloc") is True
 
     # Offline clients report nothing.
     client.connected = False

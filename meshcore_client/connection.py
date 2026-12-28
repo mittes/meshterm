@@ -1,0 +1,215 @@
+import asyncio
+import os
+
+from meshcore import MeshCore, EventType
+
+
+class ConnectionMixin:
+    """Transport-creating, start/stop and the auto-reconnect loop."""
+
+    def notify(self, status, message):
+        if self.on_status:
+            self.on_status(status, message)
+
+    async def _create_connection(self):
+        """Create the MeshCore instance for the configured transport."""
+        # only_error=True: meshcore's own logger stays at ERROR level so it
+        # never floods the log with per-packet debug output. Our own
+        # diagnostics go through the "meshterm" logger instead. Under
+        # MESHTERM_DEBUG the library's DEBUG log (raw received frames) is
+        # wanted, so leave the level alone and let main.py's logging
+        # setup decide.
+        only_error = not os.environ.get("MESHTERM_DEBUG")
+        if self.transport == "tcp":
+            return await MeshCore.create_tcp(self.host, self.tcp_port, only_error=only_error)
+        if self.transport == "ble":
+            return await MeshCore.create_ble(
+                address=self.bt_address,
+                pin=self.bt_pin,
+                only_error=only_error,
+            )
+        return await MeshCore.create_serial(self.port, only_error=only_error)
+
+    async def start(self):
+        if self.running:
+            return
+
+        self.running = True
+        self.task = asyncio.create_task(self.connection_loop())
+
+    async def connection_loop(self):
+
+        loop = asyncio.get_running_loop()
+
+        while self.running:
+
+            # Connect if disconnected
+            if self.mc is None:
+
+                self.notify("connecting", "Connecting...")
+
+                try:
+                    self.mc = await self._create_connection()
+
+                    self.mc.subscribe(
+                        EventType.DISCONNECTED,
+                        self.handle_disconnect
+                    )
+
+                    self.mc.subscribe(
+                        EventType.CHANNEL_MSG_RECV,
+                        self.handle_channel_message
+                    )
+
+                    self.mc.subscribe(
+                        EventType.CONTACT_MSG_RECV,
+                        self.handle_contact_message
+                    )
+
+                    self.mc.subscribe(
+                        EventType.ACK,
+                        self.handle_ack_event
+                    )
+
+                    self.mc.subscribe(
+                        EventType.RX_LOG_DATA,
+                        self.handle_rx_log_event
+                    )
+
+                    self.mc.subscribe(
+                        EventType.TRACE_DATA,
+                        self.handle_trace_event
+                    )
+
+                    # Needed so RX_LOG_DATA carries decrypted channel
+                    # messages (message/msg_hash/sender_timestamp), which
+                    # the echo counter matches against.
+                    self.mc.set_decrypt_channel_logs(True)
+
+                    await self.mc.start_auto_message_fetching()
+
+                    while True:
+                        res = await self.mc.commands.get_msg()
+                        if res.type in (EventType.NO_MORE_MSGS, EventType.ERROR):
+                            break
+                        
+                    result = await self.mc.commands.send_appstart()
+                    self.node_info = result.payload
+
+                    await self.query_device_info()
+
+                    node_bat = await self.mc.commands.get_bat()
+                    self.node_bat = node_bat.payload
+
+                    node_hashSize = await self.mc.commands.get_path_hash_mode()
+                    self.node_hashSize = node_hashSize
+
+                    await self.load_contacts()
+                    await self.load_channels()
+
+                    self.connected = True
+                    self.disconnected_event = False
+
+                    self.notify("connected", "Radio connected")
+
+                    next_heartbeat = (
+                        loop.time() + self.heartbeat_interval
+                    )
+
+                except Exception as e:
+
+                    self.mc = None
+                    self.connected = False
+
+                    self.notify("disconnected", f"Connect failed: {e}")
+
+                    await asyncio.sleep(self.retry_interval)
+                    continue
+
+            try:
+                await asyncio.sleep(1)
+
+                mc = self.mc
+
+                if mc is None:
+                    continue
+
+                # Check connection state
+                if self.disconnected_event or not mc.is_connected:
+                    raise ConnectionError("Radio disconnected")
+
+                # Heartbeat timer
+                if loop.time() >= next_heartbeat:
+
+                    self.notify("checking", "Checking radio...")
+
+                    # Send heartbeat and wait for response
+                    result = await asyncio.wait_for(
+                        mc.commands.get_bat(),
+                        timeout=self.heartbeat_timeout
+                    )
+
+                    # Check heartbeat response
+                    if result.type == EventType.ERROR:
+                        raise ConnectionError(
+                            f"Heartbeat failed: {result.payload}"
+                        )
+
+                    if self.disconnected_event or not mc.is_connected:
+                        raise ConnectionError("Radio disconnected")
+
+                    self.notify("connected", "Radio OK - Heartbeat OK")
+                    self.node_bat = result.payload
+
+                    next_heartbeat = (
+                        loop.time() + self.heartbeat_interval
+                    )
+
+            except asyncio.CancelledError:
+                raise
+
+            except Exception as e:
+
+                old_connection = self.mc
+
+                self.mc = None
+                self.connected = False
+                self.disconnected_event = False
+
+                self.notify("disconnected", str(e))
+
+                if old_connection:
+                    try:
+                        await old_connection.disconnect()
+                    except Exception:
+                        pass
+
+                await asyncio.sleep(self.retry_interval)
+
+    async def handle_disconnect(self, event):
+        self.disconnected_event = True
+
+    async def disconnect(self,shutdown=False):
+
+        self.running = False
+
+        if self.task:
+            self.task.cancel()
+
+            try:
+                await self.task
+            except asyncio.CancelledError:
+                pass
+
+            self.task = None
+
+        if self.mc:
+            try:
+                await self.mc.disconnect()
+            except Exception:
+                pass
+
+        self.mc = None
+        self.connected = False
+        if not shutdown:
+            self.notify("disconnected", "Manual disconnect")

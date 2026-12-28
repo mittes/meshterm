@@ -1,0 +1,202 @@
+from meshcore import EventType
+
+
+class SettingsMixin:
+    """Radio settings, position, flood scope and private-key management."""
+
+    async def save_radio_settings(self, name, freq, bw, sf, cr, tx_power):
+        if self.mc is None or not self.connected:
+            return False
+
+        try:
+            res = await self.mc.commands.set_radio(freq, bw, sf, cr)
+            if res.type == EventType.ERROR:
+                return False
+
+            res = await self.mc.commands.set_tx_power(tx_power)
+            if res.type == EventType.ERROR:
+                return False
+
+            res = await self.mc.commands.set_name(name)
+            if res.type == EventType.ERROR:
+                return False
+        except Exception:
+            return False
+
+        self.node_info.update({
+            "name": name,
+            "radio_freq": freq,
+            "radio_bw": bw,
+            "radio_sf": sf,
+            "radio_cr": cr,
+            "tx_power": tx_power,
+        })
+        return True
+
+    async def get_current_settings(self):
+        """Read the radio's current values for the Settings screen fields.
+
+        Returns a dict with any of:
+            path_hash        int  0-2 (device query payload)
+            flood_scope      str       (empty/absent when no scope is set)
+            advert_loc_share bool      (CLI 'get advert.loc')
+            lat / lon        float     (CLI 'get lat' / 'get lon')
+        Values the radio cannot report are simply absent, so callers can
+        keep their 'empty = unchanged' semantics.
+        """
+        out = {}
+        if self.mc is None or not self.connected:
+            return out
+
+        # Path hash size comes from the device query payload.
+        try:
+            out["path_hash"] = await self.mc.commands.get_path_hash_mode()
+        except Exception:
+            pass
+
+        # Default flood scope: an empty payload means no scope is set.
+        try:
+            res = await self.mc.commands.get_default_flood_scope()
+            if res.type != EventType.ERROR:
+                scope = (res.payload or {}).get("scope_name") or ""
+                if scope:
+                    out["flood_scope"] = scope
+        except Exception:
+            pass
+
+        # The rest are firmware CLI 'get' commands replying '> value'.
+        v = await self._get_cli_value("get advert.loc")
+        if v is not None:
+            out["advert_loc_share"] = v.lower() == "share"
+
+        # Stored coordinates; 0/0 means the radio has no position set.
+        lat = await self._get_cli_value("get lat")
+        lon = await self._get_cli_value("get lon")
+        try:
+            lat_f, lon_f = float(lat), float(lon)
+        except (TypeError, ValueError):
+            lat_f = lon_f = None
+        if lat_f is not None and not (lat_f == 0 and lon_f == 0):
+            out["lat"] = lat_f
+            out["lon"] = lon_f
+
+        return out
+
+    async def set_position(self, lat, lon):
+        """Set the node's manual coordinates in degrees."""
+        if self.mc is None or not self.connected:
+            return False
+        try:
+            res = await self.mc.commands.set_coords(lat, lon)
+            if res.type == EventType.ERROR:
+                return False
+        except Exception:
+            return False
+        return True
+
+    async def sync_position_from_gps(self):
+        """Ask the firmware to adopt the current GPS fix as node location."""
+        return await self._run_cli("gps setloc")
+
+    async def set_advert_location(self, share):
+        """Share (1) or hide (0) the stored location in adverts."""
+        if self.mc is None or not self.connected:
+            return False
+        try:
+            res = await self.mc.commands.set_advert_loc_policy(1 if share else 0)
+            if res.type == EventType.ERROR:
+                return False
+        except Exception:
+            return False
+        return True
+
+    async def set_path_hash_mode(self, mode):
+        """Path hash size: 0 = 1 byte, 1 = 2 bytes, 2 = 3 bytes."""
+        if self.mc is None or not self.connected:
+            return False
+        try:
+            res = await self.mc.commands.set_path_hash_mode(mode)
+            if res.type == EventType.ERROR:
+                return False
+        except Exception:
+            return False
+        return True
+
+    async def reset_contact_path(self, public_key):
+        """Clears a contact's saved routing path on the device (CMD 0x0d).
+
+        The radio then floods messages to the contact again instead of
+        using a possibly stale path (e.g. one saved by another app).
+        The local contact dict is updated by meshcore_py itself.
+        """
+        if self.mc is None or not self.connected:
+            return False
+        try:
+            key = bytes.fromhex(public_key)
+            if len(key) < 32:
+                # reset_path needs the full 32-byte key; resolve it via
+                # the contact book when the caller only has a prefix.
+                contact = self.mc.get_contact_by_key_prefix(public_key)
+                if contact:
+                    key = bytes.fromhex(contact.get("public_key", ""))
+            if len(key) < 32:
+                return False
+            res = await self.mc.commands.reset_path(key)
+            if res.type == EventType.ERROR:
+                return False
+        except Exception:
+            return False
+        return True
+
+    async def set_default_flood_scope(self, scope):
+        """Default region scope for adverts/messages. None resets it."""
+        if self.mc is None or not self.connected:
+            return False
+        try:
+            res = await self.mc.commands.set_default_flood_scope(scope or None)
+            if res.type == EventType.ERROR:
+                return False
+        except Exception:
+            return False
+        return True
+
+    async def set_private_key(self, key_hex):
+        if self.mc is None or not self.connected:
+            return False
+
+        try:
+            # The firmware's import (CMD 0x18) requires 64 bytes in the
+            # orlp/ed25519 expanded format: clamped scalar + signing prefix
+            # taken from SHA-512(seed)
+            key = bytes.fromhex(key_hex)
+            if len(key) != 64:
+                return False
+            res = await self.mc.commands.import_private_key(key)
+            if res.type == EventType.ERROR:
+                return False
+        except Exception:
+            return False
+
+        try:
+            # Fire-and-forget: the device may stop responding right after reboot
+            await self.mc.commands.reboot()
+        except Exception:
+            pass
+
+        return True
+
+    async def export_private_key(self):
+        """Returns the device's private key as 128 hex characters (64 bytes,
+        orlp/ed25519 expanded format), or None if the export fails
+        or is disabled in the firmware."""
+        if self.mc is None or not self.connected:
+            return None
+
+        try:
+            res = await self.mc.commands.export_private_key()
+            if res.type == EventType.PRIVATE_KEY:
+                return res.payload["private_key"].hex()
+        except Exception:
+            pass
+
+        return None
