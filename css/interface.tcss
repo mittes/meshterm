@@ -43,6 +43,11 @@ MeshSidebar Collapsible Vertical{
     height: auto;
 }
 
+MeshSidebar #favorites,
+MeshSidebar #favorite-list {
+    height: auto;
+}
+
 MeshSidebar #favorites-title {
     width: 100%;
     padding: 0;
