@@ -44,8 +44,9 @@ SECTION_TITLES = {
     "owner": "Owner info",
 }
 
-# Raw permission byte from LOGIN_SUCCESS: the two lowest bits = role
-# (PERM_ACL_GUEST/READ_ONLY/READWRITE/ADMIN in firmware)
+# ACL role byte from LOGIN_SUCCESS ("acl_permissions" on newer firmware):
+# the two lowest bits = role (PERM_ACL_GUEST/READ_ONLY/READWRITE/ADMIN in
+# firmware). The legacy "permissions" byte is only a 0/1 is_admin flag.
 PERM_ROLES = {0: "Guest", 1: "Read-only", 2: "Read/Write", 3: "Admin"}
 
 # Remote CLI commands whose output is read into the "Radio settings"
@@ -211,7 +212,7 @@ class Repeater(Container):
         self.public_key = public_key
         self.contact = None
         self.repeater_name = "Unknown"
-        self.permissions = None  # raw permission byte from LOGIN_SUCCESS
+        self.permissions = None  # ACL role byte from LOGIN_SUCCESS
         self.dashboard = None
 
     def compose(self) -> ComposeResult:
@@ -375,7 +376,14 @@ class RepeaterLogin(Container):
         elif not remember:
             client.remembered_passwords.pop(key, None)
 
-        repeater.permissions = (payload or {}).get("permissions")
+        # Newer firmware sends the real ACL role byte as "acl_permissions"
+        # (role in the two lowest bits); the legacy "permissions" byte is
+        # only a 0/1 is_admin flag. Prefer the new one, fall back to the
+        # legacy byte on older repeaters.
+        payload = payload or {}
+        repeater.permissions = payload.get("acl_permissions")
+        if repeater.permissions is None:
+            repeater.permissions = payload.get("permissions")
         await repeater.show_dashboard()
 
 
@@ -415,11 +423,6 @@ class RepeaterDashboard(VerticalScroll):
         self._load_task = None
         self._console_busy = False
         self._radio_busy = False
-        # Radio settings section: background fill state. _radio_gen is a
-        # generation tag; a fill task stops once a newer render bumps it.
-        self._radio_task = None
-        self._radio_gen = 0
-        self._radio_rows = []
         # Trace-to-this-repeater state (see start_trace)
         self._trace_tag = None
         self._trace_timer = None
@@ -694,16 +697,10 @@ class RepeaterDashboard(VerticalScroll):
         """Builds a section (Collapsible with ⟳-button and hint in the
         title row, plus the content below).
         Used with `yield from` in compose for both columns."""
-        bar_items = [
+        bar = Horizontal(
             Button("⟳", compact=True, id=f"rep_refresh_{key}", classes="rep_refresh"),
             Static("", id=f"rep_hint_{key}", markup=True, classes="rep_hint"),
-        ]
-        if key == "radio":
-            bar_items.append(
-                Button("Fetch all", compact=True, id="rep_fetch_all_radio",
-                       classes="rep_refresh")
-            )
-        bar = Horizontal(*bar_items)
+        )
         with SectionCollapsible(
             title=SECTION_TITLES[key],
             id=f"rep_sec_{key}",
@@ -759,8 +756,6 @@ class RepeaterDashboard(VerticalScroll):
     def on_unmount(self):
         if self._load_task and not self._load_task.done():
             self._load_task.cancel()
-        if self._radio_task and not self._radio_task.done():
-            self._radio_task.cancel()
         self._stop_trace()
 
     @on(Button.Pressed)
@@ -770,8 +765,6 @@ class RepeaterDashboard(VerticalScroll):
             await self.repeater.show_login()
         elif bid == "rep_refresh_all":
             await self._load_all()
-        elif bid == "rep_fetch_all_radio":
-            self._start_radio_fill()
         elif bid.startswith("rep_refresh_"):
             key = bid.removeprefix("rep_refresh_")
             if key in SECTIONS:
@@ -832,10 +825,8 @@ class RepeaterDashboard(VerticalScroll):
             data = await client.repeater_telemetry(self.repeater.public_key)
             self._set_content(key, self._render_telemetry(data))
         elif key == "radio":
-            # Show the table right away with placeholder values; the
-            # values are only fetched on demand (the per-row ⟳ button
-            # or the section's "Fetch all" button), never automatically.
-            self._render_radio_skeleton()
+            data = await self._fetch_radio_cli()
+            self._render_radio(data)
         elif key == "acl":
             data = await client.repeater_acl(self.repeater.public_key)
             self._set_content(key, self._render_acl(data))
@@ -987,49 +978,16 @@ class RepeaterDashboard(VerticalScroll):
                 _fmt_reading(r.get("type"), r.get("value")),
             )
 
-    def _render_radio_skeleton(self):
-        """Draws every RADIO_CLI_COMMANDS row immediately with a
-        placeholder value, so the table is visible at once. Values are
-        fetched on demand only (per-row ⟳ or "Fetch all")."""
-        table = self.query_one("#rep_radio", FullWidthDataTable)
-        table.clear(columns=True)
-        table.add_column("Setting")
-        table.add_column("Value", key="value")
-        table.add_column(Text("", justify="center"), key="fetch", width=1)
-        self._radio_rows = []
-        for label, _command in RADIO_CLI_COMMANDS:
-            row = table.add_row(label, "–", Text("⟳", justify="center"))
-            self._radio_rows.append(row)
-
-    def _start_radio_fill(self):
-        """Fetches every radio value in the background (the section's
-        "Fetch all" button). Bumps the generation tag so an older fill
-        stops touching the table once a newer render starts."""
-        if self._radio_task and not self._radio_task.done():
-            self._radio_task.cancel()
-        self._radio_gen += 1
-        self._radio_task = asyncio.create_task(
-            self._radio_fill(self._radio_gen)
-        )
-
-    async def _radio_fill(self, gen):
-        """Queries one RADIO_CLI_COMMANDS entry at a time and updates
-        the row as soon as its value arrives. A reply of None means the
-        repeater did not answer (timeout, offline or no ACL)."""
+    async def _fetch_radio_cli(self):
+        """Runs every command in RADIO_CLI_COMMANDS against the repeater
+        and returns a list of (label, reply) pairs. A reply is None when
+        the repeater did not answer (timeout, offline or no ACL)."""
         client = self.repeater.client
-        for index, (label, command) in enumerate(RADIO_CLI_COMMANDS):
+        results = []
+        for label, command in RADIO_CLI_COMMANDS:
             reply = await client.repeater_cli(self.repeater.public_key, command)
-            if gen != self._radio_gen or not self.is_running:
-                return
-            self._set_radio_value(index, self._radio_value_text(reply))
-
-    @staticmethod
-    def _radio_value_text(reply):
-        """Turns a CLI reply into the table cell text. None (no answer)
-        becomes a red "no response" marker."""
-        if reply is None:
-            return Text.from_markup("[red]no response[/red]")
-        return RepeaterDashboard._clean_cli_reply(reply)
+            results.append((label, self._clean_cli_reply(reply)))
+        return results
 
     @staticmethod
     def _clean_cli_reply(reply):
@@ -1040,12 +998,18 @@ class RepeaterDashboard(VerticalScroll):
         lines = (re.sub(r"^\s*>+\s?", "", line) for line in reply.splitlines())
         return "\n".join(lines).strip()
 
-    def _set_radio_value(self, index, value):
-        """Updates the value cell of one radio-settings row."""
-        if not (0 <= index < len(self._radio_rows)):
-            return
+    def _render_radio(self, data):
         table = self.query_one("#rep_radio", FullWidthDataTable)
-        table.update_cell(self._radio_rows[index], "value", value)
+        table.clear(columns=True)
+        table.add_column("Setting")
+        table.add_column("Value", key="value")
+        table.add_column(Text("", justify="center"), key="fetch", width=1)
+        for label, reply in data:
+            if reply is None:
+                value = Text.from_markup("[red]no response[/red]")
+            else:
+                value = reply
+            table.add_row(label, value, Text("⟳", justify="center"))
 
     @on(DataTable.CellSelected, "#rep_radio")
     async def on_radio_fetch_pressed(self, event: DataTable.CellSelected) -> None:
@@ -1057,13 +1021,17 @@ class RepeaterDashboard(VerticalScroll):
             return
         _label, command = RADIO_CLI_COMMANDS[index]
         self._radio_busy = True
-        self._set_radio_value(index, "…")
+        table = self.query_one("#rep_radio", FullWidthDataTable)
+        row_key = list(table.rows)[index]
+        table.update_cell(row_key, "value", "…")
         try:
             reply = await self.repeater.client.repeater_cli(
                 self.repeater.public_key, command
             )
-            if self.is_running:
-                self._set_radio_value(index, self._radio_value_text(reply))
+            reply = self._clean_cli_reply(reply)
+            if reply is None:
+                reply = Text.from_markup("[red]no response[/red]")
+            table.update_cell(row_key, "value", reply)
         finally:
             self._radio_busy = False
 

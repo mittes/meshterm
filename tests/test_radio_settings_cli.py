@@ -1,10 +1,9 @@
 """E2E test: the "Radio settings" section reads its values over the CLI.
 
-The companion protocol has no readback for radio settings, so the
-section renders every RADIO_CLI_COMMANDS row immediately with a
-placeholder value and fetches nothing automatically. Values are only
-fetched on demand: a row's ⟳-cell re-fetches that one value, and the
-section's "Fetch all" button fetches every value.
+The companion protocol has no readback for radio settings, so opening
+the section runs every RADIO_CLI_COMMANDS command over the remote CLI
+and renders the replies in a table; a timeout shows "no response".
+A row's ⟳-cell re-fetches just that one value.
 """
 
 import asyncio
@@ -29,7 +28,6 @@ REPLIES = {
     "get tx": "> 17",
     "get radio.rxgain": "18",
     "get radio.fem.rxgain": "18",
-    "get radio.fem.txgain": "18",
     "get lat": "59.3293",
     "get lon": None,  # timeout → "no response"
 }
@@ -50,14 +48,6 @@ class FakeClient:
 class Host(App):
     def compose(self) -> ComposeResult:
         yield RichLog(id="debug_log")
-
-
-def press(dashboard, button_id):
-    """Invoke the dashboard button handler for the given button id."""
-    from types import SimpleNamespace
-
-    event = SimpleNamespace(button=SimpleNamespace(id=button_id))
-    return dashboard.on_button_pressed(event)
 
 
 async def main():
@@ -87,28 +77,18 @@ async def main():
         await dashboard._load_section("radio")
         await pilot.pause()
 
-        # The table shows up immediately, with placeholder values only
+        # Opening the section fetches every value over the CLI right away
         table = dashboard.query_one("#rep_radio")
         check(
-            "table shown immediately with one row per setting",
+            "table has one row per setting",
             len(table.rows) == len(RADIO_CLI_COMMANDS),
         )
         joined = row_texts(table)
         for label, _cmd in RADIO_CLI_COMMANDS:
             check(f"section shows '{label}'", label in joined)
-        check("placeholders before fetching", "–" in joined)
-        check("no values before fetching", "freq=869.525000" not in joined)
         check("fetch column present", "⟳" in joined)
-        check("no cli calls when opening the section", client.cli_calls == [])
-
-        # "Fetch all" fetches every value, in command order
-        await press(dashboard, "rep_fetch_all_radio")
-        if dashboard._radio_task:
-            await dashboard._radio_task
-        await pilot.pause()
-
         check(
-            "fetch-all sends one cli call per RADIO_CLI_COMMANDS entry",
+            "opening the section sends one cli call per entry, in order",
             [c for (_p, c) in client.cli_calls]
             == [cmd for (_l, cmd) in RADIO_CLI_COMMANDS],
         )
@@ -116,11 +96,10 @@ async def main():
             "cli calls target repeater pubkey",
             all(p == PK for (p, _c) in client.cli_calls),
         )
-        joined = row_texts(table)
         check("radio reply rendered", "freq=869.525000" in joined)
         check("lat reply rendered", "59.3293" in joined)
         check("timeout shows 'no response'", "no response" in joined)
-        check("placeholders gone after fetching", "–" not in joined)
+        check("no placeholders left", "–" not in joined)
 
         # Clicking a row's ⟳-cell re-fetches only that value
         calls_before = len(client.cli_calls)
