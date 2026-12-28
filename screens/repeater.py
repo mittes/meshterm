@@ -840,19 +840,17 @@ class RepeaterDashboard(VerticalScroll):
         """Dim horizontal separator row for the status table."""
         return Text("─" * 10, style="dim")
 
-    def _fmt_airtime(self, ms):
-        """Formats airtime in ms as a human-readable duration,
-        e.g. '1d 2h 3m 4s' or '500 ms' for sub-second values."""
-        if ms is None:
+    def _fmt_airtime(self, secs):
+        """Formats airtime in seconds (as reported by the radio,
+        which already divides milliseconds by 1000) as a
+        human-readable duration, e.g. '1d 2h 3m 4s'."""
+        if secs is None:
             return "?"
         try:
-            ms = int(ms)
+            secs = int(secs)
         except (TypeError, ValueError):
-            return str(ms)
-        if ms < 1000:
-            return f"{ms} ms"
-        total_s = ms // 1000
-        d, rem = divmod(total_s, 86400)
+            return str(secs)
+        d, rem = divmod(secs, 86400)
         h, rem = divmod(rem, 3600)
         m, s = divmod(rem, 60)
         parts = []
@@ -862,7 +860,7 @@ class RepeaterDashboard(VerticalScroll):
             parts.append(f"{h}h")
         if m:
             parts.append(f"{m}m")
-        if s:
+        if s or not parts:
             parts.append(f"{s}s")
         return " ".join(parts)
 

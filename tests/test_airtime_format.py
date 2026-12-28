@@ -1,7 +1,8 @@
 """Unit test: airtime formatting in the repeater status section.
 
-_fmt_airtime converts raw milliseconds from the radio into a
-human-readable duration (ms / s / m / h / d).
+The radio reports airtime in seconds (it divides milliseconds by
+1000 itself); _fmt_airtime turns those seconds into a
+human-readable duration (s / m / h / d).
 """
 
 import os
@@ -12,7 +13,7 @@ sys.path.insert(0, PROJECT)
 
 from screens.repeater import RepeaterDashboard
 
-fmt = lambda ms: RepeaterDashboard._fmt_airtime(object(), ms)
+fmt = lambda secs: RepeaterDashboard._fmt_airtime(object(), secs)
 
 failures = []
 
@@ -24,12 +25,14 @@ def check(name, cond):
 
 
 check("None renders as '?'", fmt(None) == "?")
-check("sub-second stays in ms", fmt(500) == "500 ms")
-check("zero ms", fmt(0) == "0 ms")
-check("exactly 1s", fmt(1000) == "1s")
-check("minutes + seconds", fmt(65_000) == "1m 5s")
-check("hours only", fmt(3_600_000) == "1h")
-check("days/hours/minutes/seconds", fmt(90_061_000) == "1d 1h 1m 1s")
+check("zero seconds", fmt(0) == "0s")
+check("plain seconds", fmt(59) == "59s")
+check("exactly 1m", fmt(60) == "1m")
+check("minutes + seconds", fmt(65) == "1m 5s")
+check("hours only", fmt(3600) == "1h")
+check("hours + minutes", fmt(53400) == "14h 50m")
+check("days/hours/minutes/seconds", fmt(90061) == "1d 1h 1m 1s")
+check("real-world RX airtime", fmt(255240) == "2d 22h 54m")
 check("non-numeric passes through", fmt("abc") == "abc")
 
 print()
