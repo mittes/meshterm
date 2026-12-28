@@ -48,6 +48,24 @@ SECTION_TITLES = {
 # (PERM_ACL_GUEST/READ_ONLY/READWRITE/ADMIN in firmware)
 PERM_ROLES = {0: "Guest", 1: "Read-only", 2: "Read/Write", 3: "Admin"}
 
+# Remote CLI commands whose output is read into the "Radio settings"
+# section. The companion protocol has no readback for radio settings,
+# so the values are fetched one at a time over the repeater's CLI —
+# like the quick commands below, except the replies are shown as
+# labelled lines in the section instead of being logged to the console.
+#
+# To add a setting, append a (label, command) tuple here; the reply is
+# rendered as one line ("label: reply"). A timeout shows "no response".
+RADIO_CLI_COMMANDS = [
+    ("Radio", "get radio"),
+    ("TX", "get tx"),
+    ("RX gain", "get radio.rxgain"),
+    ("FEM RX gain", "get radio.fem.rxgain"),
+    ("FEM TX gain", "get radio.fem.txgain"),
+    ("Latitude", "get lat"),
+    ("Longitude", "get lon"),
+]
+
 # Quick console commands — buttons in the "Quick commands" section of the
 # repeater dashboard, right above the console. Clicking a button sends the
 # command to the repeater's CLI; the reply is logged in the console
@@ -794,7 +812,8 @@ class RepeaterDashboard(VerticalScroll):
             data = await client.repeater_telemetry(self.repeater.public_key)
             self._set_content(key, self._render_telemetry(data))
         elif key == "radio":
-            self._set_content(key, self._render_radio(None))
+            data = await self._fetch_radio_cli()
+            self._set_content(key, self._render_radio(data))
         elif key == "acl":
             data = await client.repeater_acl(self.repeater.public_key)
             self._set_content(key, self._render_acl(data))
@@ -931,10 +950,27 @@ class RepeaterDashboard(VerticalScroll):
                 _fmt_reading(r.get("type"), r.get("value")),
             )
 
+    async def _fetch_radio_cli(self):
+        """Runs every command in RADIO_CLI_COMMANDS against the repeater
+        and returns a list of (label, reply) pairs. A reply is None when
+        the repeater did not answer (timeout, offline or no ACL)."""
+        client = self.repeater.client
+        results = []
+        for label, command in RADIO_CLI_COMMANDS:
+            reply = await client.repeater_cli(self.repeater.public_key, command)
+            if isinstance(reply, str):
+                reply = reply.strip()
+            results.append((label, reply))
+        return results
+
     def _render_radio(self, data):
-        # The companion protocol has no readback for remote radio
-        # settings — placeholder until editing (e.g. via CLI) is built.
-        return "[dim]Readback of remote radio settings is not supported by the companion protocol.[/dim]"
+        lines = []
+        for label, reply in data:
+            if reply is None:
+                lines.append(f"[b]{escape(label)}[/b]: [red]no response[/red]")
+            else:
+                lines.append(f"[b]{escape(label)}[/b]: {escape(reply)}")
+        return "\n".join(lines)
 
     def _render_acl(self, data):
         table = self.query_one("#rep_acl", FullWidthDataTable)
