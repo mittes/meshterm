@@ -44,11 +44,16 @@ MeshSidebar Collapsible Vertical{
 }
 
 MeshSidebar #favorites,
-MeshSidebar #favorite-list {
+MeshSidebar #favorites-contacts,
+MeshSidebar #favorites-repeaters,
+MeshSidebar #favorite-contacts,
+MeshSidebar #favorite-repeaters {
     height: auto;
 }
 
-MeshSidebar #favorites-title {
+MeshSidebar #favorites-title,
+MeshSidebar #favorites-contacts-title,
+MeshSidebar #favorites-repeaters-title {
     width: 100%;
     padding: 0;
 }
@@ -56,7 +61,8 @@ MeshSidebar #favorites-title {
 MeshSidebar #channel-list Button,
 MeshSidebar #contact-list Button,
 MeshSidebar #repeater-list Button,
-MeshSidebar #favorite-list Button {
+MeshSidebar #favorite-contacts Button,
+MeshSidebar #favorite-repeaters Button {
     width: 30;
     content-align: left middle;
     text-align: left;

@@ -33,11 +33,13 @@ class MeshSidebar(Vertical):
         self._channel_cache: dict[str, tuple[Button, str]] = {}
         self._contact_cache: dict[str, tuple[Button, str]] = {}
         self._repeater_cache: dict[str, tuple[Button, str]] = {}
-        self._favorite_cache: dict[str, tuple[Button, str]] = {}
+        self._favorite_contact_cache: dict[str, tuple[Button, str]] = {}
+        self._favorite_repeater_cache: dict[str, tuple[Button, str]] = {}
         self._channel_sig = None
         self._contact_sig = None
         self._repeater_sig = None
-        self._favorite_sig = None
+        self._favorite_contact_sig = None
+        self._favorite_repeater_sig = None
 
     def debug(self, message):
         log = self.app.query_one("#debug_log", RichLog)
@@ -53,12 +55,18 @@ class MeshSidebar(Vertical):
             compact=True
         )
         with VerticalScroll():
-            # Favorite contacts get their own always-visible section so
-            # they stay reachable while the collapsible lists below are
-            # collapsed (the default).
+            # Favorites get their own always-visible section so they stay
+            # reachable while the collapsible lists below are collapsed
+            # (the default). Contacts and repeaters are split into two
+            # sub-lists, each hidden while empty.
             with Vertical(id="favorites"):
                 yield Static("★ favorites", id="favorites-title")
-                yield Vertical(id="favorite-list")
+                with Vertical(id="favorites-contacts"):
+                    yield Static("contacts", id="favorites-contacts-title")
+                    yield Vertical(id="favorite-contacts")
+                with Vertical(id="favorites-repeaters"):
+                    yield Static("repeaters", id="favorites-repeaters-title")
+                    yield Vertical(id="favorite-repeaters")
             with Collapsible(title="channels", id="channels-collapse", collapsed=False,):
                 yield Vertical(id="channel-list")
             with Collapsible(title="contacts", id="contacts-collapse", collapsed=True,):
@@ -173,14 +181,18 @@ class MeshSidebar(Vertical):
             try:
                 contacts_list = self.query_one("#contact-list", Vertical)
                 repeaters_list = self.query_one("#repeater-list", Vertical)
-                favorites_list = self.query_one("#favorite-list", Vertical)
+                favorites_contacts_list = self.query_one("#favorite-contacts", Vertical)
+                favorites_repeaters_list = self.query_one("#favorite-repeaters", Vertical)
                 favorites_section = self.query_one("#favorites", Vertical)
+                favorites_contacts_section = self.query_one("#favorites-contacts", Vertical)
+                favorites_repeaters_section = self.query_one("#favorites-repeaters", Vertical)
 
                 store = self.client.store
                 fav_contacts = set(store.favorite_keys()[KIND_CONTACT]) if store else set()
                 contacts = []
                 repeaters = []
-                favorites = []
+                favorite_contacts = []
+                favorite_repeaters = []
                 for contact in sorted(
                     self.client.contacts.values(),
                     key=lambda c: c.get("last_advert", 0),
@@ -204,9 +216,9 @@ class MeshSidebar(Vertical):
                         row = (0 if is_fav else 1, public_key, label, public_key, "contact_click")
                         contacts.append(row)
                         if is_fav:
-                            # Always-visible copy of favorites while the
-                            # contact list itself is collapsed.
-                            favorites.append(row)
+                            # Always-visible copy while the contact list
+                            # itself is collapsed.
+                            favorite_contacts.append(row)
                     elif contact.get("type") == 2:
                         # Repeaters are contacts: same favorite key, and the
                         # list is sorted favorites-first like the other two.
@@ -214,23 +226,24 @@ class MeshSidebar(Vertical):
                         row = (0 if is_fav else 1, public_key, label, f"repeater_{public_key}", "repeater_click")
                         repeaters.append(row)
                         if is_fav:
-                            # Favorite repeaters join the always-visible
-                            # favorites section too.
-                            favorites.append(row)
+                            # Favorite repeaters get their own sub-list in
+                            # the always-visible favorites section.
+                            favorite_repeaters.append(row)
 
                 contacts.sort(key=lambda row: row[0])
                 repeaters.sort(key=lambda row: row[0])
-                # Favorites mix contacts and repeaters: keep favorites first,
-                # then a stable order (contacts before repeaters, by key).
-                favorites.sort(key=lambda row: (row[0], row[3]))
+                favorite_contacts.sort(key=lambda row: (row[0], row[3]))
+                favorite_repeaters.sort(key=lambda row: (row[0], row[3]))
 
                 contact_sig = tuple((key, label, rank) for rank, key, label, _, _ in contacts)
                 repeater_sig = tuple((key, label, rank) for rank, key, label, _, _ in repeaters)
-                favorite_sig = tuple((key, label, rank) for rank, key, label, _, _ in favorites)
+                favorite_contact_sig = tuple((key, label, rank) for rank, key, label, _, _ in favorite_contacts)
+                favorite_repeater_sig = tuple((key, label, rank) for rank, key, label, _, _ in favorite_repeaters)
                 if (
                     contact_sig == self._contact_sig
                     and repeater_sig == self._repeater_sig
-                    and favorite_sig == self._favorite_sig
+                    and favorite_contact_sig == self._favorite_contact_sig
+                    and favorite_repeater_sig == self._favorite_repeater_sig
                 ):
                     return  # nothing changed since the last render
                 await self._apply_rows(
@@ -244,15 +257,24 @@ class MeshSidebar(Vertical):
                     self._repeater_cache,
                 )
                 await self._apply_rows(
-                    favorites_list,
-                    [(key, label, name, classes) for _, key, label, name, classes in favorites],
-                    self._favorite_cache,
+                    favorites_contacts_list,
+                    [(key, label, name, classes) for _, key, label, name, classes in favorite_contacts],
+                    self._favorite_contact_cache,
                 )
-                # Hide the whole favorites section when there are none.
-                favorites_section.styles.display = "block" if favorites else "none"
+                await self._apply_rows(
+                    favorites_repeaters_list,
+                    [(key, label, name, classes) for _, key, label, name, classes in favorite_repeaters],
+                    self._favorite_repeater_cache,
+                )
+                # Hide empty sub-lists, and the whole section when there are
+                # no favorites at all.
+                favorites_contacts_section.styles.display = "block" if favorite_contacts else "none"
+                favorites_repeaters_section.styles.display = "block" if favorite_repeaters else "none"
+                favorites_section.styles.display = "block" if (favorite_contacts or favorite_repeaters) else "none"
                 self._contact_sig = contact_sig
                 self._repeater_sig = repeater_sig
-                self._favorite_sig = favorite_sig
+                self._favorite_contact_sig = favorite_contact_sig
+                self._favorite_repeater_sig = favorite_repeater_sig
             except (MountError, NoMatches):
                 pass  # App shut down mid-render
 

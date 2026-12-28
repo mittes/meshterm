@@ -159,10 +159,12 @@ async def main():
         await pilot.pause()
         from textual.containers import Vertical
         assert app.query_one("#favorites", Vertical).styles.display == "block"
-        fav_buttons = {b.name: b for b in app.query("#favorite-list Button")}
-        assert list(fav_buttons) == ["aa11", "repeater_cc33"], fav_buttons
-        assert "★" in fav_buttons["aa11"].label.plain
-        assert "★" in fav_buttons["repeater_cc33"].label.plain
+        contact_favs = {b.name: b for b in app.query("#favorite-contacts Button")}
+        repeater_favs = {b.name: b for b in app.query("#favorite-repeaters Button")}
+        assert list(contact_favs) == ["aa11"], contact_favs
+        assert list(repeater_favs) == ["repeater_cc33"], repeater_favs
+        assert "★" in contact_favs["aa11"].label.plain
+        assert "★" in repeater_favs["repeater_cc33"].label.plain
         # the contact list itself stays collapsed by default
         assert app.query_one("#contacts-collapse", Collapsible).collapsed is True
         print("favorites: contacts + repeaters visible while lists collapsed")
@@ -172,7 +174,8 @@ async def main():
         await mesh_sidebar.render_contacts_and_repeaters()
         await pilot.pause()
         assert app.query_one("#favorites", Vertical).styles.display == "none"
-        assert len(app.query("#favorite-list Button")) == 0
+        assert len(app.query("#favorite-contacts Button")) == 0
+        assert len(app.query("#favorite-repeaters Button")) == 0
         print("favorites: hidden when none marked")
 
         # Shutdown race: the sidebar detaches while a render is in flight
