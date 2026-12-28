@@ -210,11 +210,18 @@ class MeshSidebar(Vertical):
                         # Repeaters are contacts: same favorite key, and the
                         # list is sorted favorites-first like the other two.
                         label = f"{star}{name}"
-                        repeaters.append((0 if is_fav else 1, public_key, label, f"repeater_{public_key}", "repeater_click"))
+                        row = (0 if is_fav else 1, public_key, label, f"repeater_{public_key}", "repeater_click")
+                        repeaters.append(row)
+                        if is_fav:
+                            # Favorite repeaters join the always-visible
+                            # favorites section too.
+                            favorites.append(row)
 
                 contacts.sort(key=lambda row: row[0])
                 repeaters.sort(key=lambda row: row[0])
-                favorites.sort(key=lambda row: row[0])
+                # Favorites mix contacts and repeaters: keep favorites first,
+                # then a stable order (contacts before repeaters, by key).
+                favorites.sort(key=lambda row: (row[0], row[3]))
 
                 contact_sig = tuple((key, label, rank) for rank, key, label, _, _ in contacts)
                 repeater_sig = tuple((key, label, rank) for rank, key, label, _, _ in repeaters)

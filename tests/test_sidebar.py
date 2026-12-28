@@ -150,19 +150,21 @@ async def main():
         # --- favorites section ---
         # Restore the default collapsed state (the search test expanded it).
         app.query_one("#contacts-collapse", Collapsible).collapsed = True
-        # Mark Alice (aa11) as favorite: she must show up in the
-        # always-visible section even though the contact list is collapsed.
-        client.store = FakeStore(fav_contacts=["aa11"])
+        # Mark Alice (aa11) and the repeater Relay One (cc33) as favorites:
+        # both must show up in the always-visible section even though the
+        # collapsible lists are collapsed.
+        client.store = FakeStore(fav_contacts=["aa11", "cc33"])
         await mesh_sidebar.render_contacts_and_repeaters()
         await pilot.pause()
         from textual.containers import Vertical
         assert app.query_one("#favorites", Vertical).styles.display == "block"
         fav_buttons = {b.name: b for b in app.query("#favorite-list Button")}
-        assert list(fav_buttons) == ["aa11"], fav_buttons
+        assert list(fav_buttons) == ["aa11", "repeater_cc33"], fav_buttons
         assert "★" in fav_buttons["aa11"].label.plain
+        assert "★" in fav_buttons["repeater_cc33"].label.plain
         # the contact list itself stays collapsed by default
         assert app.query_one("#contacts-collapse", Collapsible).collapsed is True
-        print("favorites: visible while contact list collapsed")
+        print("favorites: contacts + repeaters visible while lists collapsed")
 
         # Removing the favorite hides the section again.
         client.store = FakeStore()
