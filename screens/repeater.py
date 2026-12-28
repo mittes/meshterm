@@ -694,10 +694,16 @@ class RepeaterDashboard(VerticalScroll):
         """Builds a section (Collapsible with ⟳-button and hint in the
         title row, plus the content below).
         Used with `yield from` in compose for both columns."""
-        bar = Horizontal(
+        bar_items = [
             Button("⟳", compact=True, id=f"rep_refresh_{key}", classes="rep_refresh"),
             Static("", id=f"rep_hint_{key}", markup=True, classes="rep_hint"),
-        )
+        ]
+        if key == "radio":
+            bar_items.append(
+                Button("Fetch all", compact=True, id="rep_fetch_all_radio",
+                       classes="rep_refresh")
+            )
+        bar = Horizontal(*bar_items)
         with SectionCollapsible(
             title=SECTION_TITLES[key],
             id=f"rep_sec_{key}",
@@ -764,6 +770,8 @@ class RepeaterDashboard(VerticalScroll):
             await self.repeater.show_login()
         elif bid == "rep_refresh_all":
             await self._load_all()
+        elif bid == "rep_fetch_all_radio":
+            self._start_radio_fill()
         elif bid.startswith("rep_refresh_"):
             key = bid.removeprefix("rep_refresh_")
             if key in SECTIONS:
@@ -824,11 +832,10 @@ class RepeaterDashboard(VerticalScroll):
             data = await client.repeater_telemetry(self.repeater.public_key)
             self._set_content(key, self._render_telemetry(data))
         elif key == "radio":
-            # Draw every row right away and fill the values in the
-            # background, one command at a time, so the section is
-            # visible immediately and never blocks the dashboard load.
+            # Show the table right away with placeholder values; the
+            # values are only fetched on demand (the per-row ⟳ button
+            # or the section's "Fetch all" button), never automatically.
             self._render_radio_skeleton()
-            self._start_radio_fill()
         elif key == "acl":
             data = await client.repeater_acl(self.repeater.public_key)
             self._set_content(key, self._render_acl(data))
@@ -982,8 +989,8 @@ class RepeaterDashboard(VerticalScroll):
 
     def _render_radio_skeleton(self):
         """Draws every RADIO_CLI_COMMANDS row immediately with a
-        placeholder value, so the section is visible at once. The real
-        values are filled in one by one by _radio_fill."""
+        placeholder value, so the table is visible at once. Values are
+        fetched on demand only (per-row ⟳ or "Fetch all")."""
         table = self.query_one("#rep_radio", FullWidthDataTable)
         table.clear(columns=True)
         table.add_column("Setting")
@@ -991,12 +998,13 @@ class RepeaterDashboard(VerticalScroll):
         table.add_column(Text("", justify="center"), key="fetch", width=1)
         self._radio_rows = []
         for label, _command in RADIO_CLI_COMMANDS:
-            row = table.add_row(label, "…", Text("⟳", justify="center"))
+            row = table.add_row(label, "–", Text("⟳", justify="center"))
             self._radio_rows.append(row)
 
     def _start_radio_fill(self):
-        """Starts the background value fill. Bumps the generation tag so
-        an older fill (from a previous render) stops touching the table."""
+        """Fetches every radio value in the background (the section's
+        "Fetch all" button). Bumps the generation tag so an older fill
+        stops touching the table once a newer render starts."""
         if self._radio_task and not self._radio_task.done():
             self._radio_task.cancel()
         self._radio_gen += 1
