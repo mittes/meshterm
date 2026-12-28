@@ -23,8 +23,9 @@ class RepeaterMixin:
         which case the event is accepted conditionally).
 
         Returns:
-            (ok, payload) — payload is the LOGIN_SUCCESS payload with
-            "permissions" (raw permission byte) on success, otherwise None.
+            (ok, payload) — payload is the raw LOGIN_SUCCESS payload on
+            success (with "permissions" and "is_admin", plus "acl_permissions"
+            and "fw_ver_level" on newer firmware), otherwise None.
         """
         if self.mc is None or not self.connected:
             logger.warning(
