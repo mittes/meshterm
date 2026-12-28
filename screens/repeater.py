@@ -133,6 +133,10 @@ def _fmt_reading(sensor_type, value):
             unit = _LPP_KEY_UNITS.get(k, "")
             parts.append(f"{k}={_fmt_value(v)}{unit}")
         return ", ".join(parts)
+    # Small currents are easier to read in mA (e.g. 0.05 A -> 50 mA)
+    if sensor_type == "current" and isinstance(value, (int, float)) \
+            and value and abs(value) < 0.1:
+        return f"{value * 1000:g} mA"
     text = _fmt_value(value)
     unit = _LPP_UNITS.get(sensor_type)
     return f"{text} {unit}" if unit else text

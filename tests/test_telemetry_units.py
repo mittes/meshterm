@@ -25,6 +25,11 @@ def check(name, cond):
 # Known scalar types get their unit appended
 check("voltage -> V", _fmt_reading("voltage", 3.71) == "3.71 V")
 check("current -> A", _fmt_reading("current", 0.25) == "0.25 A")
+check("small current -> mA", _fmt_reading("current", 0.05) == "50 mA")
+check("tiny current -> mA", _fmt_reading("current", 0.0123) == "12.3 mA")
+check("negative small current -> mA", _fmt_reading("current", -0.02) == "-20 mA")
+check("zero current stays A", _fmt_reading("current", 0) == "0 A")
+check("exactly 0.1 A stays A", _fmt_reading("current", 0.1) == "0.1 A")
 check("temperature -> °C", _fmt_reading("temperature", 21.5) == "21.5 °C")
 check("humidity -> %", _fmt_reading("humidity", 48) == "48 %")
 check("illuminance -> lx", _fmt_reading("illuminance", 320) == "320 lx")
