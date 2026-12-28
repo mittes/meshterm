@@ -108,13 +108,15 @@ async def main():
         assert app.query_one("#contacts-collapse", Collapsible).collapsed is False
         assert app.query_one("#repeaters-collapse", Collapsible).collapsed is False
 
-        # clear filter
+        # clear filter -> lists collapse again
         search.value = ""
         await mesh_sidebar.on_search_changed(types.SimpleNamespace(value=""))
         await pilot.pause()
         assert len(app.query("#channel-list Button")) == 2
         assert len(app.query("#contact-list Button")) == 2
         assert len(app.query("#repeater-list Button")) == 1
+        assert app.query_one("#contacts-collapse", Collapsible).collapsed is True
+        assert app.query_one("#repeaters-collapse", Collapsible).collapsed is True
 
         # clicking a contact still carries the right name payload
         btn = app.query_one("#contact-list Button")
@@ -148,8 +150,7 @@ async def main():
         print("new contact: list rebuilt")
 
         # --- favorites section ---
-        # Restore the default collapsed state (the search test expanded it).
-        app.query_one("#contacts-collapse", Collapsible).collapsed = True
+        # (The lists are collapsed again: clearing the search collapsed them.)
         # Mark Alice (aa11) and the repeater Relay One (cc33) as favorites:
         # both must show up in the always-visible section even though the
         # collapsible lists are collapsed.

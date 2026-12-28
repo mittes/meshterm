@@ -85,14 +85,15 @@ class MeshSidebar(Vertical):
 
     @on(Input.Changed, "#search")
     async def on_search_changed(self, event: Input.Changed) -> None:
-        # Auto-expand the collapsed contact/repeater lists while searching so
-        # matches become visible without manual clicks.
-        if event.value.strip():
-            for collapsible_id in ("#contacts-collapse", "#repeaters-collapse"):
-                try:
-                    self.query_one(collapsible_id, Collapsible).collapsed = False
-                except NoMatches:
-                    pass
+        # Auto-expand the contact/repeater lists while searching so matches
+        # become visible without manual clicks; collapse them again once the
+        # search field is emptied.
+        searching = bool(event.value.strip())
+        for collapsible_id in ("#contacts-collapse", "#repeaters-collapse"):
+            try:
+                self.query_one(collapsible_id, Collapsible).collapsed = not searching
+            except NoMatches:
+                pass
         await self.render_channels()
         await self.render_contacts_and_repeaters()
 
