@@ -47,6 +47,26 @@ SECTION_TITLES = {
 # (PERM_ACL_GUEST/READ_ONLY/READWRITE/ADMIN in firmware)
 PERM_ROLES = {0: "Guest", 1: "Read-only", 2: "Read/Write", 3: "Admin"}
 
+# Quick console commands — buttons in the "Quick commands" section of the
+# repeater dashboard, right above the console. Clicking a button sends the
+# command to the repeater's CLI; the reply is logged in the console
+# transcript like any other command.
+#
+# To add your own button, append a (label, command) tuple here. The
+# command string is sent as-is; "{epoch}" is replaced with the current
+# epoch seconds when the button is clicked (that's how "time" gets its
+# argument). Buttons are laid out in rows of QUICK_ROWS_PER_ROW.
+QUICK_COMMANDS = [
+    ("Advert", "advert"),
+    ("Advert zero-hop", "advert.zerohop"),
+    ("Reboot", "reboot"),
+    ("Start OTA", "start ota"),
+    ("Discover neighbors", "discover.neighbors"),
+    ("Time", "time {epoch}"),
+]
+
+QUICK_ROWS_PER_ROW = 3
+
 
 def _fmt_timeago(secs):
     """Formats uptime in seconds as e.g. '3d 4h 5m'."""
@@ -367,6 +387,7 @@ class RepeaterDashboard(VerticalScroll):
             with Vertical(id="rep_col_right"):
                 for key in RIGHT_SECTIONS:
                     yield from self._compose_section(key)
+                yield from self._compose_quick_commands()
                 yield from self._compose_console()
 
     def on_mount(self):
@@ -401,6 +422,29 @@ class RepeaterDashboard(VerticalScroll):
             "Added to favorites" if now else "Removed from favorites",
             timeout=3,
         )
+
+    def _compose_quick_commands(self):
+        """Quick commands section: buttons that send common CLI commands
+        to the repeater; the replies are logged in the console transcript.
+        The button list lives in QUICK_COMMANDS (module top) — adding a
+        button is just appending a (label, command) tuple there."""
+        with SectionCollapsible(
+            title="Quick commands",
+            id="rep_sec_quick",
+            classes="section",
+            collapsed=False,
+        ):
+            for row_start in range(0, len(QUICK_COMMANDS), QUICK_ROWS_PER_ROW):
+                with Horizontal(classes="rep_quick_row"):
+                    for i, (label, _command) in enumerate(
+                        QUICK_COMMANDS[row_start : row_start + QUICK_ROWS_PER_ROW]
+                    ):
+                        yield Button(
+                            label,
+                            compact=True,
+                            id=f"rep_quick_{row_start + i}",
+                            classes="rep_quick",
+                        )
 
     @on(events.Click, "#rep_delete")
     def delete_repeater(self) -> None:
@@ -652,6 +696,17 @@ class RepeaterDashboard(VerticalScroll):
             await self._console_send()
         elif bid == "rep_console_clear":
             self._console_clear()
+        elif bid.startswith("rep_quick_"):
+            await self._quick_command_pressed(int(bid.removeprefix("rep_quick_")))
+
+    async def _quick_command_pressed(self, index):
+        """Handles a quick command button press. Commands may contain
+        "{epoch}", which is replaced with the current epoch seconds
+        (used by the "time" command)."""
+        if not (0 <= index < len(QUICK_COMMANDS)):
+            return
+        _label, command = QUICK_COMMANDS[index]
+        await self._send_cli_command(command.replace("{epoch}", str(int(time.time()))))
 
     @on(Input.Submitted, "#rep_console_input")
     async def on_console_submitted(self, event: Input.Submitted) -> None:
@@ -963,15 +1018,12 @@ class RepeaterDashboard(VerticalScroll):
             pass
 
     def _set_console_enabled(self, enabled):
-        for widget in self.query("#rep_console_input, #rep_console_send"):
+        for widget in self.query(
+            "#rep_console_input, #rep_console_send, #rep_sec_quick Button"
+        ):
             widget.disabled = not enabled
 
     async def _console_send(self):
-        client = self.repeater.client
-
-        if self._console_busy:
-            return
-
         try:
             inp = self.query_one("#rep_console_input", ConsoleInput)
         except NoMatches:
@@ -979,6 +1031,21 @@ class RepeaterDashboard(VerticalScroll):
 
         command = inp.value.strip()
         if not command:
+            return
+
+        # Clear the input before sending — the command goes into the
+        # history either way.
+        inp.push_history(command)
+        inp.value = ""
+        await self._send_cli_command(command)
+
+    async def _send_cli_command(self, command):
+        """Sends a CLI command to the repeater and logs the reply in the
+        console transcript. Shared by the console input and the quick
+        command buttons."""
+        client = self.repeater.client
+
+        if self._console_busy:
             return
 
         # Guard even if the input was forced active while offline
@@ -992,8 +1059,6 @@ class RepeaterDashboard(VerticalScroll):
 
         self._console_busy = True
         self._set_console_enabled(False)
-        inp.push_history(command)
-        inp.value = ""
         self._console_line(">", escape(command))
         self._set_hint("console", "[dim]Sending...[/dim]")
 
