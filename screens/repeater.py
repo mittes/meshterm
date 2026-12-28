@@ -861,6 +861,17 @@ class RepeaterDashboard(VerticalScroll):
         """Dim horizontal separator row for the status table."""
         return Text("─" * 10, style="dim")
 
+    @staticmethod
+    def _fmt_num(value):
+        """Formats an integer counter with a space as thousands
+        separator, e.g. 100000 -> '100 000'. Non-integers (and None)
+        are passed through as-is."""
+        if value is None:
+            return "?"
+        if isinstance(value, int):
+            return f"{value:,}".replace(",", " ")
+        return str(value)
+
     def _fmt_airtime(self, secs):
         """Formats airtime in seconds (as reported by the radio,
         which already divides milliseconds by 1000) as a
@@ -905,17 +916,21 @@ class RepeaterDashboard(VerticalScroll):
             ("Last RSSI", f"{data.get('last_rssi')} dBm"),
             ("Last SNR", f"{data.get('last_snr')} dB"),
             (sep, ""),
-            ("RX/TX", f"{data.get('nb_recv')} recv / {data.get('nb_sent')} sent"),
-            ("Flood RX/TX", f"{data.get('recv_flood')} / {data.get('sent_flood')}"),
-            ("Direct RX/TX", f"{data.get('recv_direct')} / {data.get('sent_direct')}"),
-            ("Dups", f"{data.get('direct_dups')} direct / {data.get('flood_dups')} flood"),
+            ("RX/TX", f"{self._fmt_num(data.get('nb_recv'))} recv / "
+                      f"{self._fmt_num(data.get('nb_sent'))} sent"),
+            ("Flood RX/TX", f"{self._fmt_num(data.get('recv_flood'))} / "
+                            f"{self._fmt_num(data.get('sent_flood'))}"),
+            ("Direct RX/TX", f"{self._fmt_num(data.get('recv_direct'))} / "
+                             f"{self._fmt_num(data.get('sent_direct'))}"),
+            ("Dups", f"{self._fmt_num(data.get('direct_dups'))} direct / "
+                     f"{self._fmt_num(data.get('flood_dups'))} flood"),
         ]
         if data.get("recv_errors") is not None:
             errors = data.get('recv_errors')
             # Errors as a share of the received packets
             nb_recv = data.get('nb_recv') or 0
             pct = f" ({errors / nb_recv * 100:.0f}%)" if nb_recv else ""
-            rows.append(("RX errors", f"{errors}{pct}"))
+            rows.append(("RX errors", f"{self._fmt_num(errors)}{pct}"))
 
         # Field-kolumnen anpassas till innehållet; Value tar resten
         field_w = max([len("Field"), *(len(str(f)) for f, _ in rows)])
