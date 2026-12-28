@@ -84,6 +84,7 @@ async def main():
         values = row_values(table)
         check("RX errors row present", "RX errors" in values)
         check("RX errors shows 120 (12%)", values.get("RX errors") == "120 (12%)")
+        check("Battery shown in volts", values.get("Battery") == "4.00 V")
         check("Last SNR has dB unit", values.get("Last SNR") == "8 dB")
 
         # Without errors key: row omitted

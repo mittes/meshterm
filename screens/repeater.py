@@ -875,7 +875,7 @@ class RepeaterDashboard(VerticalScroll):
 
         sep = self._sep_row()
         rows = [
-            ("Battery", f"{data.get('bat')} mV"),
+            ("Battery", f"{data.get('bat') / 1000:.2f} V"),
             ("Uptime", _fmt_timeago(data.get('uptime'))),
             ("Airtime TX", self._fmt_airtime(data.get('airtime'))),
             ("Airtime RX", self._fmt_airtime(data.get('rx_airtime'))),
