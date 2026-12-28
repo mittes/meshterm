@@ -884,7 +884,7 @@ class RepeaterDashboard(VerticalScroll):
             (sep, ""),
             ("Noise floor", f"{data.get('noise_floor')} dBm"),
             ("Last RSSI", f"{data.get('last_rssi')} dBm"),
-            ("Last SNR", str(data.get('last_snr'))),
+            ("Last SNR", f"{data.get('last_snr')} dB"),
             (sep, ""),
             ("RX/TX", f"{data.get('nb_recv')} recv / {data.get('nb_sent')} sent"),
             ("Flood RX/TX", f"{data.get('recv_flood')} / {data.get('sent_flood')}"),
