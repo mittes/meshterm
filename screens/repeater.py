@@ -9,12 +9,13 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import CenterMiddle, Container, Horizontal, HorizontalGroup, Vertical, VerticalScroll
 from textual.css.query import NoMatches, WrongType
-from textual.widgets import Label, Input, Checkbox, Button, Rule, Static, Collapsible, RichLog,DataTable
+from textual.widgets import Label, Input, Checkbox, Button, Rule, Static, Collapsible, RichLog
 
 from screens.confirm_dialog import ConfirmDialog
 from interface_modules.sidebar import MeshSidebar
 from meshcore_client import format_contact_path
 from storage import KIND_CONTACT
+from widgets.full_width_table import FullWidthDataTable
 
 
 # Dashboard sections in display order. Each section has stable ids:
@@ -634,15 +635,15 @@ class RepeaterDashboard(VerticalScroll):
             header=bar,
         ):
             if key == "neighbors":
-                yield DataTable(id="rep_neighbors")
+                yield FullWidthDataTable(id="rep_neighbors")
             elif key == "telemetry":
-                yield DataTable(id="rep_telemetry")
+                yield FullWidthDataTable(id="rep_telemetry")
             elif key == "status":
-                yield DataTable(id="rep_status")
+                yield FullWidthDataTable(id="rep_status")
             elif key == "acl":
-                yield DataTable(id="rep_acl")
+                yield FullWidthDataTable(id="rep_acl")
             elif key == "owner":
-                yield DataTable(id="rep_owner")
+                yield FullWidthDataTable(id="rep_owner")
             else:
                 yield Static("[dim]Not loaded yet[/dim]", id=f"rep_{key}", markup=True)
 
@@ -774,7 +775,7 @@ class RepeaterDashboard(VerticalScroll):
             # themselves — but error strings must still be visible.
             if isinstance(text, str):
                 try:
-                    table = self.query_one(f"#rep_{key}", DataTable)
+                    table = self.query_one(f"#rep_{key}", FullWidthDataTable)
                     table.clear(columns=True)
                     table.add_columns("Error")
                     table.add_row(Text.from_markup(text))
@@ -821,7 +822,7 @@ class RepeaterDashboard(VerticalScroll):
         return " ".join(parts)
 
     def _render_status(self, data):
-        table = self.query_one("#rep_status", DataTable)
+        table = self.query_one("#rep_status", FullWidthDataTable)
         table.clear(columns=True)
         table.add_columns("Field", Text("Value", justify="right"))
 
@@ -852,7 +853,7 @@ class RepeaterDashboard(VerticalScroll):
             table.add_row(field, Text(value, justify="right"))
 
     def _render_telemetry(self, data):
-        table = self.query_one("#rep_telemetry", DataTable)
+        table = self.query_one("#rep_telemetry", FullWidthDataTable)
         table.clear(columns=True)
         table.add_columns("Ch", "Sensor", "Value")
 
@@ -879,7 +880,7 @@ class RepeaterDashboard(VerticalScroll):
         return "[dim]Readback of remote radio settings is not supported by the companion protocol.[/dim]"
 
     def _render_acl(self, data):
-        table = self.query_one("#rep_acl", DataTable)
+        table = self.query_one("#rep_acl", FullWidthDataTable)
         table.clear(columns=True)
         table.add_columns("Node", "Role")
 
@@ -974,7 +975,7 @@ class RepeaterDashboard(VerticalScroll):
         return "\n".join(out)
 
     def _render_neighbors(self, data):
-        table = self.query_one("#rep_neighbors", DataTable)
+        table = self.query_one("#rep_neighbors", FullWidthDataTable)
 
         # Clear previous content and columns
         table.clear(columns=True)
@@ -1012,7 +1013,7 @@ class RepeaterDashboard(VerticalScroll):
             table.add_row("No neighbors found", "-", "-")
 
     def _render_owner(self, data):
-        table = self.query_one("#rep_owner", DataTable)
+        table = self.query_one("#rep_owner", FullWidthDataTable)
         table.clear(columns=True)
         table.add_columns("Field", "Value")
 
