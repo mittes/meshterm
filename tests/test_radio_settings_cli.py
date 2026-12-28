@@ -1,9 +1,9 @@
 """E2E test: the "Radio settings" section reads its values over the CLI.
 
 The companion protocol has no readback for radio settings, so the
-section sends every command in RADIO_CLI_COMMANDS to the repeater and
-renders the replies as labelled lines ("label: reply"). Each row also
-has a ⟳-cell that re-fetches just that one value.
+section renders every RADIO_CLI_COMMANDS row immediately (placeholder
+values) and then fills the replies in one by one from the background.
+Each row also has a ⟳-cell that re-fetches just that one value.
 """
 
 import asyncio
@@ -46,6 +46,19 @@ class FakeClient:
         return REPLIES.get(command)
 
 
+class GatedClient(FakeClient):
+    """Blocks every repeater_cli until the test releases it."""
+
+    def __init__(self):
+        super().__init__()
+        self.gate = asyncio.Event()
+
+    async def repeater_cli(self, public_key, command, timeout=30):
+        self.cli_calls.append((public_key, command))
+        await self.gate.wait()
+        return REPLIES.get(command)
+
+
 class Host(App):
     def compose(self) -> ComposeResult:
         yield RichLog(id="debug_log")
@@ -70,6 +83,11 @@ async def main():
         await pilot.pause()
 
         await dashboard._load_section("radio")
+        await pilot.pause()
+
+        # The values are fetched by a background task; wait for it
+        if dashboard._radio_task:
+            await dashboard._radio_task
         await pilot.pause()
 
         # Every command sent, in order, to the repeater
@@ -133,6 +151,52 @@ async def main():
             "click on value column ignored",
             len(client.cli_calls) == calls_before,
         )
+
+        # Rows appear immediately, values stay placeholders while the
+        # repeater has not answered yet
+        client2 = GatedClient()
+        app2 = Host()
+        async with app2.run_test(size=(120, 40)) as pilot2:
+            rep2 = Repeater(client2, PK)
+            rep2.repeater_name = "Rep-Å"
+            rep2.permissions = 0
+            dashboard2 = RepeaterDashboard(rep2)
+            await app2.screen.mount(dashboard2)
+            await pilot2.pause()
+
+            await dashboard2._load_section("radio")
+            await pilot2.pause()
+
+            table2 = dashboard2.query_one("#rep_radio")
+            check(
+                "skeleton: one row per setting before values",
+                len(table2.rows) == len(RADIO_CLI_COMMANDS),
+            )
+            cells2 = []
+            for key in table2.rows:
+                cells2 += [str(c) for c in table2.get_row(key)]
+            joined2 = " ".join(cells2)
+            check(
+                "skeleton: placeholders shown, no values yet",
+                "…" in joined2 and "freq=869.525000" not in joined2,
+            )
+            check(
+                "skeleton: first cli call already sent",
+                len(client2.cli_calls) >= 1,
+            )
+
+            client2.gate.set()
+            if dashboard2._radio_task:
+                await dashboard2._radio_task
+            await pilot2.pause()
+            cells2 = []
+            for key in table2.rows:
+                cells2 += [str(c) for c in table2.get_row(key)]
+            joined2 = " ".join(cells2)
+            check(
+                "skeleton: values filled in after replies",
+                "freq=869.525000" in joined2 and "…" not in joined2,
+            )
 
         print()
         if failures:
