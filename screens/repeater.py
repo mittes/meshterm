@@ -9,7 +9,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import CenterMiddle, Container, Horizontal, HorizontalGroup, Vertical, VerticalScroll
 from textual.css.query import NoMatches, WrongType
-from textual.widgets import Label, Input, Checkbox, Button, Rule, Static, Collapsible, RichLog
+from textual.widgets import Label, Input, Checkbox, Button, Rule, Static, Collapsible, RichLog, DataTable
 
 from screens.confirm_dialog import ConfirmDialog
 from interface_modules.sidebar import MeshSidebar
@@ -58,12 +58,14 @@ PERM_ROLES = {0: "Guest", 1: "Read-only", 2: "Read/Write", 3: "Admin"}
 # rendered as one line ("label: reply"). A timeout shows "no response".
 RADIO_CLI_COMMANDS = [
     ("Radio", "get radio"),
-    ("TX", "get tx"),
+    ("Latitude", "get lat"),
+    ("Longitude", "get lon"),
+    ("TX power", "get tx"),
     ("RX gain", "get radio.rxgain"),
     ("FEM RX gain", "get radio.fem.rxgain"),
     ("FEM TX gain", "get radio.fem.txgain"),
-    ("Latitude", "get lat"),
-    ("Longitude", "get lon"),
+    ("Duty cucle", "get dutycycle"),
+    ("Powersaving", "powersaving"),
 ]
 
 # Quick console commands — buttons in the "Quick commands" section of the
@@ -412,6 +414,7 @@ class RepeaterDashboard(VerticalScroll):
         self._loading = False
         self._load_task = None
         self._console_busy = False
+        self._radio_busy = False
         # Trace-to-this-repeater state (see start_trace)
         self._trace_tag = None
         self._trace_timer = None
@@ -975,24 +978,54 @@ class RepeaterDashboard(VerticalScroll):
         results = []
         for label, command in RADIO_CLI_COMMANDS:
             reply = await client.repeater_cli(self.repeater.public_key, command)
-            if isinstance(reply, str):
-                # The remote CLI echoes its prompt ("> ") before each
-                # result line — strip it so the table shows just the value.
-                lines = (re.sub(r"^\s*>+\s?", "", line)
-                         for line in reply.splitlines())
-                reply = "\n".join(lines).strip()
-            results.append((label, reply))
+            results.append((label, self._clean_cli_reply(reply)))
         return results
+
+    @staticmethod
+    def _clean_cli_reply(reply):
+        """Strips the remote CLI's echoed prompt ("> ") from each result
+        line so the table shows just the value. None passes through."""
+        if not isinstance(reply, str):
+            return reply
+        lines = (re.sub(r"^\s*>+\s?", "", line) for line in reply.splitlines())
+        return "\n".join(lines).strip()
 
     def _render_radio(self, data):
         table = self.query_one("#rep_radio", FullWidthDataTable)
         table.clear(columns=True)
-        table.add_columns("Setting", "Value")
+        table.add_column("Setting")
+        table.add_column("Value", key="value")
+        table.add_column(Text("Fetch", justify="center"), key="fetch", width=7)
         for label, reply in data:
             if reply is None:
-                table.add_row(label, Text.from_markup("[red]no response[/red]"))
+                value = Text.from_markup("[red]no response[/red]")
             else:
-                table.add_row(label, reply)
+                value = reply
+            table.add_row(label, value, Text("⟳", justify="center"))
+
+    @on(DataTable.CellSelected, "#rep_radio")
+    async def on_radio_fetch_pressed(self, event: DataTable.CellSelected) -> None:
+        """Re-fetches just the value of the row whose ⟳-cell was clicked."""
+        if event.cell_key.column_key != "fetch" or self._radio_busy:
+            return
+        index = event.coordinate.row
+        if not (0 <= index < len(RADIO_CLI_COMMANDS)):
+            return
+        _label, command = RADIO_CLI_COMMANDS[index]
+        self._radio_busy = True
+        table = self.query_one("#rep_radio", FullWidthDataTable)
+        row_key = list(table.rows)[index]
+        table.update_cell(row_key, "value", "…")
+        try:
+            reply = await self.repeater.client.repeater_cli(
+                self.repeater.public_key, command
+            )
+            reply = self._clean_cli_reply(reply)
+            if reply is None:
+                reply = Text.from_markup("[red]no response[/red]")
+            table.update_cell(row_key, "value", reply)
+        finally:
+            self._radio_busy = False
 
     def _render_acl(self, data):
         table = self.query_one("#rep_acl", FullWidthDataTable)
