@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from rich.text import TextType
 from textual.events import Resize
+from textual.geometry import Size
 from textual.widgets import DataTable
 from textual.widgets.data_table import ColumnKey
 
@@ -46,6 +47,13 @@ class FullWidthDataTable(DataTable):
     def on_resize(self, event: Resize) -> None:
         self.recalculate_widths()
 
+    def watch_show_vertical_scrollbar(self, show: bool) -> None:
+        # The scrollbar eats 2 cells of the inner width without emitting a
+        # Resize event, so recalculate column widths when it appears or
+        # disappears — otherwise the columns overflow and a (stuck)
+        # horizontal scrollbar shows up.
+        self.recalculate_widths()
+
     def recalculate_widths(self) -> None:
         columns = list(self.columns.values())
         if not columns or self.size.width <= 0:
@@ -78,5 +86,15 @@ class FullWidthDataTable(DataTable):
         # 4. Assign leftover rounding pixels to the last flexible column
         allocated = sum(col.width for col in flex_cols)
         flex_cols[-1].width += max(0, remaining_width - allocated)
+
+        # 5. Propagate the new column widths to the scrollable virtual size.
+        #    DataTable only recomputes virtual_size when rows/columns are
+        #    added or removed, so without this the horizontal scrollbar
+        #    stays stuck at the width computed during the last data load.
+        new_width = sum(
+            col.get_render_width(self) for col in columns
+        ) + self._row_label_column_width
+        if new_width != self.virtual_size.width:
+            self.virtual_size = Size(new_width, self.virtual_size.height)
 
         self.refresh()
