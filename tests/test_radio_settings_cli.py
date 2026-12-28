@@ -79,12 +79,17 @@ async def main():
             all(p == PK for (p, _c) in client.cli_calls),
         )
 
-        text = str(dashboard.query_one("#rep_radio").content)
+        table = dashboard.query_one("#rep_radio")
+        cells = []
+        for key in table.rows:
+            cells += [str(c) for c in table.get_row(key)]
+        joined = " ".join(cells)
+        check("one row per setting", len(table.rows) == len(RADIO_CLI_COMMANDS))
         for label, _cmd in RADIO_CLI_COMMANDS:
-            check(f"section shows '{label}'", label in text)
-        check("radio reply rendered", "freq=869.525000" in text)
-        check("lat reply rendered", "59.3293" in text)
-        check("timeout shows 'no response'", "no response" in text)
+            check(f"section shows '{label}'", label in joined)
+        check("radio reply rendered", "freq=869.525000" in joined)
+        check("lat reply rendered", "59.3293" in joined)
+        check("timeout shows 'no response'", "no response" in joined)
 
         print()
         if failures:

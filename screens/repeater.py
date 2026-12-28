@@ -707,6 +707,8 @@ class RepeaterDashboard(VerticalScroll):
                 yield FullWidthDataTable(id="rep_acl")
             elif key == "owner":
                 yield FullWidthDataTable(id="rep_owner")
+            elif key == "radio":
+                yield FullWidthDataTable(id="rep_radio")
             else:
                 yield Static("[dim]Not loaded yet[/dim]", id=f"rep_{key}", markup=True)
 
@@ -813,7 +815,7 @@ class RepeaterDashboard(VerticalScroll):
             self._set_content(key, self._render_telemetry(data))
         elif key == "radio":
             data = await self._fetch_radio_cli()
-            self._set_content(key, self._render_radio(data))
+            self._render_radio(data)
         elif key == "acl":
             data = await client.repeater_acl(self.repeater.public_key)
             self._set_content(key, self._render_acl(data))
@@ -964,13 +966,14 @@ class RepeaterDashboard(VerticalScroll):
         return results
 
     def _render_radio(self, data):
-        lines = []
+        table = self.query_one("#rep_radio", FullWidthDataTable)
+        table.clear(columns=True)
+        table.add_columns("Setting", "Value")
         for label, reply in data:
             if reply is None:
-                lines.append(f"[b]{escape(label)}[/b]: [red]no response[/red]")
+                table.add_row(label, Text.from_markup("[red]no response[/red]"))
             else:
-                lines.append(f"[b]{escape(label)}[/b]: {escape(reply)}")
-        return "\n".join(lines)
+                table.add_row(label, reply)
 
     def _render_acl(self, data):
         table = self.query_one("#rep_acl", FullWidthDataTable)
