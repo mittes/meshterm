@@ -170,7 +170,6 @@ Button.rep_refresh {
     /* Distinct from the near-black section background so the buttons
        don't blend in; $boost is the theme's subtle highlight green. */
     background: $boost;
-    color: $primary;
 }
 
 .rep_quick_row Button:hover {

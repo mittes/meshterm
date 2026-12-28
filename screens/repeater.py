@@ -794,10 +794,36 @@ class RepeaterDashboard(VerticalScroll):
         """Dim horizontal separator row for the status table."""
         return Text("─" * 10, style="dim")
 
+    def _fmt_airtime(self, ms):
+        """Formats airtime in ms as a human-readable duration,
+        e.g. '1d 2h 3m 4s' or '500 ms' for sub-second values."""
+        if ms is None:
+            return "?"
+        try:
+            ms = int(ms)
+        except (TypeError, ValueError):
+            return str(ms)
+        if ms < 1000:
+            return f"{ms} ms"
+        total_s = ms // 1000
+        d, rem = divmod(total_s, 86400)
+        h, rem = divmod(rem, 3600)
+        m, s = divmod(rem, 60)
+        parts = []
+        if d:
+            parts.append(f"{d}d")
+        if h:
+            parts.append(f"{h}h")
+        if m:
+            parts.append(f"{m}m")
+        if s:
+            parts.append(f"{s}s")
+        return " ".join(parts)
+
     def _render_status(self, data):
         table = self.query_one("#rep_status", DataTable)
         table.clear(columns=True)
-        table.add_columns("Field", "Value")
+        table.add_columns("Field", Text("Value", justify="right"))
 
         if not data:
             table.add_row("-", "No response from repeater")
@@ -807,8 +833,8 @@ class RepeaterDashboard(VerticalScroll):
         rows = [
             ("Battery", f"{data.get('bat')} mV"),
             ("Uptime", _fmt_timeago(data.get('uptime'))),
-            ("Airtime TX", f"{data.get('airtime')} ms"),
-            ("Airtime RX", f"{data.get('rx_airtime')} ms"),
+            ("Airtime TX", self._fmt_airtime(data.get('airtime'))),
+            ("Airtime RX", self._fmt_airtime(data.get('rx_airtime'))),
             (sep, ""),
             ("Noise floor", f"{data.get('noise_floor')} dBm"),
             ("Last RSSI", f"{data.get('last_rssi')} dBm"),
@@ -823,7 +849,7 @@ class RepeaterDashboard(VerticalScroll):
             rows.append(("RX errors", str(data.get('recv_errors'))))
 
         for field, value in rows:
-            table.add_row(field, value)
+            table.add_row(field, Text(value, justify="right"))
 
     def _render_telemetry(self, data):
         table = self.query_one("#rep_telemetry", DataTable)
