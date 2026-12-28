@@ -892,7 +892,11 @@ class RepeaterDashboard(VerticalScroll):
             ("Dups", f"{data.get('direct_dups')} direct / {data.get('flood_dups')} flood"),
         ]
         if data.get("recv_errors") is not None:
-            rows.append(("RX errors", str(data.get('recv_errors'))))
+            errors = data.get('recv_errors')
+            # Errors as a share of the received packets
+            nb_recv = data.get('nb_recv') or 0
+            pct = f" ({errors / nb_recv * 100:.0f}%)" if nb_recv else ""
+            rows.append(("RX errors", f"{errors}{pct}"))
 
         # Field-kolumnen anpassas till innehållet; Value tar resten
         field_w = max([len("Field"), *(len(str(f)) for f, _ in rows)])
