@@ -97,6 +97,47 @@ def _fmt_value(value):
     return str(value)
 
 
+# Units per Cayenne LPP sensor type (names as sent by the meshcore lib).
+_LPP_UNITS = {
+    "temperature": "°C",
+    "humidity": "%",
+    "illuminance": "lx",
+    "barometer": "hPa",
+    "voltage": "V",
+    "current": "A",
+    "frequency": "Hz",
+    "percentage": "%",
+    "altitude": "m",
+    "concentration": "ppm",
+    "power": "W",
+    "distance": "m",
+    "energy": "kWh",
+    "direction": "°",
+    "time": "s",
+    "load": "N",
+}
+
+# Units for the individual keys of multi-field readings (gps, etc).
+_LPP_KEY_UNITS = {
+    "latitude": "°",
+    "longitude": "°",
+    "altitude": "m",
+}
+
+
+def _fmt_reading(sensor_type, value):
+    """Formats an LPP value, appending the sensor's unit when known."""
+    if isinstance(value, dict):
+        parts = []
+        for k, v in value.items():
+            unit = _LPP_KEY_UNITS.get(k, "")
+            parts.append(f"{k}={_fmt_value(v)}{unit}")
+        return ", ".join(parts)
+    text = _fmt_value(value)
+    unit = _LPP_UNITS.get(sensor_type)
+    return f"{text} {unit}" if unit else text
+
+
 class ConsoleInput(Input):
     """Command input with ↑/↓ history (in-memory, per console).
 
@@ -881,7 +922,7 @@ class RepeaterDashboard(VerticalScroll):
             table.add_row(
                 str(r.get("channel", "-")),
                 str(r.get("type", "?")),
-                _fmt_value(r.get("value")),
+                _fmt_reading(r.get("type"), r.get("value")),
             )
 
     def _render_radio(self, data):
