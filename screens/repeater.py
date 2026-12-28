@@ -824,9 +824,9 @@ class RepeaterDashboard(VerticalScroll):
     def _render_status(self, data):
         table = self.query_one("#rep_status", FullWidthDataTable)
         table.clear(columns=True)
-        table.add_columns("Field", Text("Value", justify="right"))
 
         if not data:
+            table.add_columns("Field", Text("Value", justify="right"))
             table.add_row("-", "No response from repeater")
             return
 
@@ -849,13 +849,17 @@ class RepeaterDashboard(VerticalScroll):
         if data.get("recv_errors") is not None:
             rows.append(("RX errors", str(data.get('recv_errors'))))
 
+        # Field-kolumnen anpassas till innehållet; Value tar resten
+        field_w = max([len("Field"), *(len(str(f)) for f, _ in rows)])
+        table.add_column("Field", width=field_w)
+        table.add_column(Text("Value", justify="right"))
+
         for field, value in rows:
             table.add_row(field, Text(value, justify="right"))
 
     def _render_telemetry(self, data):
         table = self.query_one("#rep_telemetry", FullWidthDataTable)
         table.clear(columns=True)
-        table.add_columns("Ch", "Sensor", "Value")
 
         # req_telemetry_sync returns the readings list directly
         # (old dict format with "lpp" key kept as fallback)
@@ -864,8 +868,14 @@ class RepeaterDashboard(VerticalScroll):
         else:
             readings = (data or {}).get("lpp") or []
         if not readings:
+            table.add_columns("Ch", "Sensor", "Value")
             table.add_row("-", "No telemetry readings", "-")
             return
+
+        channels = [str(r.get("channel", "-")) for r in readings]
+        # Ch-kolumnen anpassas till innehållet; Sensor/Value tar resten
+        table.add_column("Ch", width=max(len("Ch"), *(len(c) for c in channels)))
+        table.add_columns("Sensor", "Value")
 
         for r in readings:
             table.add_row(
@@ -980,10 +990,10 @@ class RepeaterDashboard(VerticalScroll):
         # Clear previous content and columns
         table.clear(columns=True)
 
-        table.add_columns("Neighbor", "SNR", "Last seen")
+        table.add_columns("Neighbor", "SNR", Text("Last seen", justify="right"))
 
         if not data:
-            table.add_row("No response", "-", "-")
+            table.add_row("No response", "-", Text("-", justify="right"))
             return
 
         client = self.repeater.client
@@ -1006,11 +1016,11 @@ class RepeaterDashboard(VerticalScroll):
             table.add_row(
                 name,
                 str(snr),
-                _fmt_timeago(secs_ago)
+                Text(_fmt_timeago(secs_ago), justify="right")
             )
 
         if not neighbours:
-            table.add_row("No neighbors found", "-", "-")
+            table.add_row("No neighbors found", "-", Text("-", justify="right"))
 
     def _render_owner(self, data):
         table = self.query_one("#rep_owner", FullWidthDataTable)
