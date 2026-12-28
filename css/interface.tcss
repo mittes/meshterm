@@ -43,9 +43,15 @@ MeshSidebar Collapsible Vertical{
     height: auto;
 }
 
+MeshSidebar #favorites-title {
+    width: 100%;
+    padding: 0;
+}
+
 MeshSidebar #channel-list Button,
 MeshSidebar #contact-list Button,
-MeshSidebar #repeater-list Button {
+MeshSidebar #repeater-list Button,
+MeshSidebar #favorite-list Button {
     width: 30;
     content-align: left middle;
     text-align: left;

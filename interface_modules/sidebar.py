@@ -5,7 +5,7 @@ from textual.app import ComposeResult
 from textual.containers import Vertical,VerticalScroll
 from textual.css.query import NoMatches
 from textual.widget import MountError
-from textual.widgets import Button,Input,Collapsible,RichLog,Rule
+from textual.widgets import Button,Input,Collapsible,RichLog,Rule,Static
 
 from storage import KIND_CHANNEL, KIND_CONTACT, channel_fingerprint
 
@@ -33,9 +33,11 @@ class MeshSidebar(Vertical):
         self._channel_cache: dict[str, tuple[Button, str]] = {}
         self._contact_cache: dict[str, tuple[Button, str]] = {}
         self._repeater_cache: dict[str, tuple[Button, str]] = {}
+        self._favorite_cache: dict[str, tuple[Button, str]] = {}
         self._channel_sig = None
         self._contact_sig = None
         self._repeater_sig = None
+        self._favorite_sig = None
 
     def debug(self, message):
         log = self.app.query_one("#debug_log", RichLog)
@@ -51,14 +53,26 @@ class MeshSidebar(Vertical):
             compact=True
         )
         with VerticalScroll():
-            with Collapsible(title="channels", collapsed=False,):
+            # Favorite contacts get their own always-visible section so
+            # they stay reachable while the collapsible lists below are
+            # collapsed (the default).
+            with Vertical(id="favorites"):
+                yield Static("★ favorites", id="favorites-title")
+                yield Vertical(id="favorite-list")
+            with Collapsible(title="channels", id="channels-collapse", collapsed=False,):
                 yield Vertical(id="channel-list")
-            with Collapsible(title="contacts", collapsed=False,):
+            with Collapsible(title="contacts", id="contacts-collapse", collapsed=True,):
                 yield Vertical(id="contact-list")
-            with Collapsible(title="repeaters", collapsed=False,):
+            with Collapsible(title="repeaters", id="repeaters-collapse", collapsed=True,):
                 yield Vertical(id="repeater-list")
 
     def on_mount(self) -> None:
+        # Keep the favorites section hidden until the first render fills it
+        # (render_contacts_and_repeaters toggles it back on).
+        try:
+            self.query_one("#favorites", Vertical).styles.display = "none"
+        except NoMatches:
+            pass
         # First render shortly after start, then keep the lists fresh.
         # Channels change often; contacts/repeaters only after adverts.
         self.set_timer(2.0, self.render_channels)
@@ -71,6 +85,14 @@ class MeshSidebar(Vertical):
 
     @on(Input.Changed, "#search")
     async def on_search_changed(self, event: Input.Changed) -> None:
+        # Auto-expand the collapsed contact/repeater lists while searching so
+        # matches become visible without manual clicks.
+        if event.value.strip():
+            for collapsible_id in ("#contacts-collapse", "#repeaters-collapse"):
+                try:
+                    self.query_one(collapsible_id, Collapsible).collapsed = False
+                except NoMatches:
+                    pass
         await self.render_channels()
         await self.render_contacts_and_repeaters()
 
@@ -150,11 +172,14 @@ class MeshSidebar(Vertical):
             try:
                 contacts_list = self.query_one("#contact-list", Vertical)
                 repeaters_list = self.query_one("#repeater-list", Vertical)
+                favorites_list = self.query_one("#favorite-list", Vertical)
+                favorites_section = self.query_one("#favorites", Vertical)
 
                 store = self.client.store
                 fav_contacts = set(store.favorite_keys()[KIND_CONTACT]) if store else set()
                 contacts = []
                 repeaters = []
+                favorites = []
                 for contact in sorted(
                     self.client.contacts.values(),
                     key=lambda c: c.get("last_advert", 0),
@@ -175,7 +200,12 @@ class MeshSidebar(Vertical):
                     star = "[yellow]★[/yellow] " if is_fav else ""
                     if contact.get("type") == 1:
                         label = f"{star}{unread_prefix}{name}"
-                        contacts.append((0 if is_fav else 1, public_key, label, public_key, "contact_click"))
+                        row = (0 if is_fav else 1, public_key, label, public_key, "contact_click")
+                        contacts.append(row)
+                        if is_fav:
+                            # Always-visible copy of favorites while the
+                            # contact list itself is collapsed.
+                            favorites.append(row)
                     elif contact.get("type") == 2:
                         # Repeaters are contacts: same favorite key, and the
                         # list is sorted favorites-first like the other two.
@@ -184,10 +214,16 @@ class MeshSidebar(Vertical):
 
                 contacts.sort(key=lambda row: row[0])
                 repeaters.sort(key=lambda row: row[0])
+                favorites.sort(key=lambda row: row[0])
 
                 contact_sig = tuple((key, label, rank) for rank, key, label, _, _ in contacts)
                 repeater_sig = tuple((key, label, rank) for rank, key, label, _, _ in repeaters)
-                if contact_sig == self._contact_sig and repeater_sig == self._repeater_sig:
+                favorite_sig = tuple((key, label, rank) for rank, key, label, _, _ in favorites)
+                if (
+                    contact_sig == self._contact_sig
+                    and repeater_sig == self._repeater_sig
+                    and favorite_sig == self._favorite_sig
+                ):
                     return  # nothing changed since the last render
                 await self._apply_rows(
                     contacts_list,
@@ -199,8 +235,16 @@ class MeshSidebar(Vertical):
                     [(key, label, name, classes) for _, key, label, name, classes in repeaters],
                     self._repeater_cache,
                 )
+                await self._apply_rows(
+                    favorites_list,
+                    [(key, label, name, classes) for _, key, label, name, classes in favorites],
+                    self._favorite_cache,
+                )
+                # Hide the whole favorites section when there are none.
+                favorites_section.styles.display = "block" if favorites else "none"
                 self._contact_sig = contact_sig
                 self._repeater_sig = repeater_sig
+                self._favorite_sig = favorite_sig
             except (MountError, NoMatches):
                 pass  # App shut down mid-render
 

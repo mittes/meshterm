@@ -1,10 +1,24 @@
 import asyncio
 import os
 import sys
+import types
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 from textual.widgets import Input, Button
+
+
+class FakeStore:
+    """Minimal stand-in for storage.Store, favorites only."""
+
+    def __init__(self, fav_contacts=None, fav_channels=None):
+        self._fav = {"contact": fav_contacts or [], "channel": fav_channels or []}
+
+    def favorite_keys(self):
+        return self._fav
+
+    def flush_history(self):
+        pass
 
 
 class StubClient:
@@ -63,6 +77,14 @@ async def main():
         print("channels:", len(channels), "contacts:", len(contacts), "repeaters:", len(repeaters))
         assert len(channels) == 2 and len(contacts) == 2 and len(repeaters) == 1
 
+        # default collapse state: channels open, contacts/repeaters collapsed
+        from textual.widgets import Collapsible
+        assert app.query_one("#channels-collapse", Collapsible).collapsed is False
+        assert app.query_one("#contacts-collapse", Collapsible).collapsed is True
+        assert app.query_one("#repeaters-collapse", Collapsible).collapsed is True
+        # no favorites marked -> favorites section hidden
+        assert app.query_one("#favorites").styles.display == "none"
+
         # unread prefix on channel 0
         btn = channels[0]
         assert "General" in btn.label.plain
@@ -73,20 +95,22 @@ async def main():
         assert labels["aa11"].startswith("(3) Alice"), labels
         assert labels["bb22"] == "Bob", labels  # no unread -> no prefix
 
-        # filter
+        # filter; searching auto-expands the collapsed lists
         search = app.query_one("#search", Input)
         search.value = "ali"
-        await mesh_sidebar.on_search_changed(None)
+        await mesh_sidebar.on_search_changed(types.SimpleNamespace(value="ali"))
         await pilot.pause()
         channels = app.query("#channel-list Button")
         contacts = app.query("#contact-list Button")
         repeaters = app.query("#repeater-list Button")
         print("after filter 'ali' -> channels:", len(channels), "contacts:", len(contacts), "repeaters:", len(repeaters))
         assert len(channels) == 0 and len(contacts) == 1 and len(repeaters) == 0
+        assert app.query_one("#contacts-collapse", Collapsible).collapsed is False
+        assert app.query_one("#repeaters-collapse", Collapsible).collapsed is False
 
         # clear filter
         search.value = ""
-        await mesh_sidebar.on_search_changed(None)
+        await mesh_sidebar.on_search_changed(types.SimpleNamespace(value=""))
         await pilot.pause()
         assert len(app.query("#channel-list Button")) == 2
         assert len(app.query("#contact-list Button")) == 2
@@ -122,6 +146,31 @@ async def main():
         assert len(app.query("#contact-list Button")) == 3
         assert len(app.query("#repeater-list Button")) == 1
         print("new contact: list rebuilt")
+
+        # --- favorites section ---
+        # Restore the default collapsed state (the search test expanded it).
+        app.query_one("#contacts-collapse", Collapsible).collapsed = True
+        # Mark Alice (aa11) as favorite: she must show up in the
+        # always-visible section even though the contact list is collapsed.
+        client.store = FakeStore(fav_contacts=["aa11"])
+        await mesh_sidebar.render_contacts_and_repeaters()
+        await pilot.pause()
+        from textual.containers import Vertical
+        assert app.query_one("#favorites", Vertical).styles.display == "block"
+        fav_buttons = {b.name: b for b in app.query("#favorite-list Button")}
+        assert list(fav_buttons) == ["aa11"], fav_buttons
+        assert "★" in fav_buttons["aa11"].label.plain
+        # the contact list itself stays collapsed by default
+        assert app.query_one("#contacts-collapse", Collapsible).collapsed is True
+        print("favorites: visible while contact list collapsed")
+
+        # Removing the favorite hides the section again.
+        client.store = FakeStore()
+        await mesh_sidebar.render_contacts_and_repeaters()
+        await pilot.pause()
+        assert app.query_one("#favorites", Vertical).styles.display == "none"
+        assert len(app.query("#favorite-list Button")) == 0
+        print("favorites: hidden when none marked")
 
         # Shutdown race: the sidebar detaches while a render is in flight
         # (interval fires, app exits mid-render). Must not crash with
