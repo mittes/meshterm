@@ -20,8 +20,9 @@ from screens.repeater import Repeater, RepeaterDashboard, RADIO_CLI_COMMANDS
 PK = "cc" * 32
 
 REPLIES = {
-    "get radio": "freq=869.525000 sf=9 bw=125.0 cr=5 txPower=17",
-    "get tx": "17",
+    # The remote CLI echoes its prompt ("> ") before each result line
+    "get radio": "> freq=869.525000 sf=9 bw=125.0 cr=5 txPower=17",
+    "get tx": "> 17",
     "get radio.rxgain": "18",
     "get radio.fem.rxgain": "18",
     "get radio.fem.txgain": "18",
@@ -90,6 +91,7 @@ async def main():
         check("radio reply rendered", "freq=869.525000" in joined)
         check("lat reply rendered", "59.3293" in joined)
         check("timeout shows 'no response'", "no response" in joined)
+        check("prompt '>' stripped from results", ">" not in joined)
 
         print()
         if failures:

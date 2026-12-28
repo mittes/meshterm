@@ -976,7 +976,11 @@ class RepeaterDashboard(VerticalScroll):
         for label, command in RADIO_CLI_COMMANDS:
             reply = await client.repeater_cli(self.repeater.public_key, command)
             if isinstance(reply, str):
-                reply = reply.strip()
+                # The remote CLI echoes its prompt ("> ") before each
+                # result line — strip it so the table shows just the value.
+                lines = (re.sub(r"^\s*>+\s?", "", line)
+                         for line in reply.splitlines())
+                reply = "\n".join(lines).strip()
             results.append((label, reply))
         return results
 
