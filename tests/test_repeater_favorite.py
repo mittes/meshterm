@@ -17,7 +17,7 @@ sys.path.insert(0, PROJECT)
 
 from textual import events
 from textual.app import App, ComposeResult
-from textual.widgets import RichLog
+from textual.widgets import RichLog, OptionList
 from textual.containers import Horizontal
 
 from storage import Store, KIND_CONTACT
@@ -69,8 +69,8 @@ class Host(App):
 
 
 def repeater_buttons(app):
-    container = app.query_one("#repeater-list")
-    return [str(b.render()) for b in container.query("Button")]
+    container = app.query_one("#repeater-list", OptionList)
+    return [str(o.prompt) for o in container.options]
 
 
 async def main():

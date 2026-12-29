@@ -1,0 +1,46 @@
+/* Sidebar lists: OptionList styled to resemble the old compact Buttons —
+   full width, no border, left-aligned text, single-line rows.
+   OptionList's default `max-height: 100%` clamps it to the viewport and
+   clips entries; a huge vh cap lets the list grow to full content height
+   so the sidebar's own VerticalScroll handles scrolling (no nested
+   scrollbars — overflow-y is hidden). */
+MeshSidebar #channel-list,
+MeshSidebar #contact-list,
+MeshSidebar #repeater-list,
+MeshSidebar #favorite-contacts,
+MeshSidebar #favorite-repeaters {
+    height: auto;
+    max-height: 10000vh;
+    overflow-y: hidden;
+    border: none;
+    padding: 0;
+    margin: 0;
+    background: transparent;
+}
+
+MeshSidebar #channel-list .option-list--option,
+MeshSidebar #contact-list .option-list--option,
+MeshSidebar #repeater-list .option-list--option,
+MeshSidebar #favorite-contacts .option-list--option,
+MeshSidebar #favorite-repeaters .option-list--option {
+    width: 100%;
+    height: 1;
+    padding: 0 1;
+    text-align: left;
+    content-align: left middle;
+    background: transparent;
+}
+
+MeshSidebar #channel-list .option-list--option-highlighted,
+MeshSidebar #contact-list .option-list--option-highlighted,
+MeshSidebar #repeater-list .option-list--option-highlighted,
+MeshSidebar #favorite-contacts .option-list--option-highlighted,
+MeshSidebar #favorite-repeaters .option-list--option-highlighted,
+MeshSidebar #channel-list .option-list--option-hover,
+MeshSidebar #contact-list .option-list--option-hover,
+MeshSidebar #repeater-list .option-list--option-hover,
+MeshSidebar #favorite-contacts .option-list--option-hover,
+MeshSidebar #favorite-repeaters .option-list--option-hover {
+    background: $accent;
+    color: $text;
+}

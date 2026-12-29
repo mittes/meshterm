@@ -8,7 +8,7 @@ sys.path.insert(0, PROJECT)
 
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal
-from textual.widgets import RichLog, TabbedContent, TabPane
+from textual.widgets import RichLog, OptionList, TabbedContent, TabPane
 
 from screens.Channel_chat import Channel_chat
 from screens.confirm_dialog import ConfirmDialog
@@ -166,8 +166,8 @@ async def main():
         check("confirm deletes channel", client.deleted == [3])
         check("tab removed", not tabs.query("#channel_3"))
         check("sidebar refreshed", sidebar.render_calls >= 1)
-        buttons = sidebar.query(".channel_click")
-        check("sidebar list no longer shows channel", len(buttons) == 0)
+        check("sidebar list no longer shows channel",
+              all(o.id != "channel:3" for o in sidebar.query_one("#channel-list", OptionList).options))
 
     print("ALL OK" if not failures else f"FAILURES: {failures}")
     return 1 if failures else 0

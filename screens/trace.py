@@ -1,7 +1,12 @@
+import asyncio
+
 from textual import on
 from textual.app import ComposeResult
 from textual.containers import Vertical, VerticalScroll, Horizontal
-from textual.widgets import Static, Input, Button, Label, RichLog
+from textual.widgets import Static, Input, Button, Label, RichLog, OptionList
+from textual.widgets.option_list import Option
+
+from interface_modules.widgets import SafeOptionList
 
 from meshcore_client import MeshCoreClient
 
@@ -29,13 +34,16 @@ class Trace(Vertical):
         self.selected = []  # list of public keys, in trace order
         self._pending_tag = None
         self._timeout_timer = None
+        # Diff cache for render_contacts: key -> prompt, plus last keys.
+        self._contact_prompts: dict[str, str] = {}
+        self._contact_keys: list[str] = []
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="trace_row"):
             with Vertical(id="trace_left"):
                 yield Input(placeholder="Search contacts...", id="trace_search", compact=True)
                 with VerticalScroll(id="trace_contacts"):
-                    pass
+                    yield SafeOptionList(id="trace_contact_list")
             with Vertical(id="trace_right"):
                 yield Label("Selected nodes", id="trace_sel_title")
                 with VerticalScroll(id="trace_selected"):
@@ -63,14 +71,14 @@ class Trace(Vertical):
         return contact.get("adv_name") or pubkey[:12]
 
     async def render_contacts(self) -> None:
-        container = self.query_one("#trace_contacts", VerticalScroll)
-        await container.remove_children()
+        container = self.query_one("#trace_contact_list", OptionList)
         search = self.query_one("#trace_search", Input).value.strip().lower()
 
         contacts = sorted(
             self.client.contacts.values(),
             key=lambda c: (c.get("adv_name") or "").lower(),
         )
+        rows = []
         for contact in contacts:
             # Only repeaters (type 2) make sense as trace hops.
             if contact.get("type") != 2:
@@ -79,11 +87,21 @@ class Trace(Vertical):
             pubkey = contact.get("public_key", "")
             if search and search not in name.lower() and search not in pubkey.lower():
                 continue
-            btn = Button(f"{name}", id=f"trace_contact_{pubkey}",
-                         classes="trace_pick",
-                         compact=True)
-            btn.public_key = pubkey
-            await container.mount(btn)
+            rows.append((pubkey, name))
+
+        # Diff-based render: patch labels in place when the list membership
+        # is unchanged, rebuild via set_options otherwise. Much cheaper than
+        # mounting one Button per row on every keystroke.
+        keys = [key for key, _ in rows]
+        if keys == self._contact_keys:
+            for key, prompt in rows:
+                if self._contact_prompts.get(key) != prompt:
+                    container.replace_option_prompt(key, prompt)
+                    self._contact_prompts[key] = prompt
+            return
+        container.set_options([Option(prompt, id=key) for key, prompt in rows])
+        self._contact_prompts = dict(rows)
+        self._contact_keys = keys
 
     async def render_selected(self) -> None:
         container = self.query_one("#trace_selected", VerticalScroll)
@@ -96,23 +114,31 @@ class Trace(Vertical):
             )
             return
 
+        rows = []
         for i, pubkey in enumerate(self.selected, start=1):
             row = Horizontal(classes="trace_sel_row")
-            # Parent must be in the DOM before children can be mounted.
-            await container.mount(row)
-            await row.mount(Static(f"{i}. {self._contact_name(pubkey)}"))
             # Index-based id: the same repeater can appear several times.
             rm = Button("✕", id=f"trace_rm_{i - 1}", classes="trace_rm", compact=True)
             rm.index = i - 1
-            await row.mount(rm)
+            rows.append((row, f"{i}. {self._contact_name(pubkey)}", rm))
+
+        # Mount all rows in one batch, then fill them (a child can only be
+        # mounted once its parent is in the DOM).
+        await container.mount(*[row for row, _, _ in rows])
+        await asyncio.gather(
+            *[row.mount(Static(name)) for row, name, _ in rows],
+            *[row.mount(rm) for row, _, rm in rows],
+        )
 
     # --------------------------------------------------------------- events
 
-    @on(Button.Pressed, ".trace_pick")
-    async def pick_contact(self, event: Button.Pressed) -> None:
+    @on(OptionList.OptionSelected, "#trace_contact_list")
+    async def pick_contact(self, event: OptionList.OptionSelected) -> None:
+        # Don't leave the clicked option visually marked afterwards.
+        event.option_list.highlighted = None
         # Always append — the same repeater may appear multiple times in
         # the path (e.g. A → B → A for a return path).
-        self.selected.append(event.button.public_key)
+        self.selected.append(event.option.id)
         await self.render_selected()
 
     @on(Button.Pressed, ".trace_rm")

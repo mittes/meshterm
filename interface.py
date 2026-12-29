@@ -16,7 +16,7 @@ from interface_modules.sidebar import MeshSidebar
 from textual.app import App, ComposeResult
 from textual.theme import Theme
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.widgets import RichLog,Input, Button, Static, Collapsible, Label, TabbedContent, TabPane, Pretty
+from textual.widgets import RichLog,Input, Button, Static, Collapsible, Label, TabbedContent, TabPane, Pretty, OptionList
 
 matrix_theme = Theme(
     name="matrix",
@@ -202,9 +202,21 @@ class MeshTerm(App):
             # Also switch to the tab if it is already open.
             tabs.active = tab_id
 
-        if "channel_click" in event.button.classes:
-            tabs = self.query_one(TabbedContent)
-            idx = int(event.button.name)
+    @on(OptionList.OptionSelected)
+    async def on_option_selected(self, event: OptionList.OptionSelected) -> None:
+        # Don't leave the clicked option visually marked afterwards.
+        event.option_list.highlighted = None
+        """Open the chat/repeater tab for a sidebar option (or favorite).
+
+        Option ids are prefixed with the list they belong to:
+        `channel:<idx>`, `contact:<pubkey>`, `repeater:<pubkey>`.
+        """
+        kind, _, key = (event.option.id or "").partition(":")
+        if not kind:
+            return
+        tabs = self.query_one(TabbedContent)
+        if kind == "channel":
+            idx = int(key)
             name = await self.client.get_channel_name_by_idx(idx)
 
             tab_id = f"channel_{idx}"
@@ -218,9 +230,8 @@ class MeshTerm(App):
                 await tabs.add_pane(new_pane)
             # Also switch to the tab if it is already open.
             tabs.active = tab_id
-        if "contact_click" in event.button.classes:
-            tabs = self.query_one(TabbedContent)
-            public_key = event.button.name
+        elif kind == "contact":
+            public_key = key
             name = await self.client.get_contact_name_by_pub(public_key)
 
             tab_id = f"contact_{public_key}"
@@ -234,9 +245,8 @@ class MeshTerm(App):
                 await tabs.add_pane(new_pane)
             # Also switch to the tab if it is already open.
             tabs.active = tab_id
-        if "repeater_click" in event.button.classes:
-            tabs = self.query_one(TabbedContent)
-            public_key = event.button.name.removeprefix("repeater_")
+        elif kind == "repeater":
+            public_key = key
             name = await self.client.get_contact_name_by_pub(public_key)
 
             tab_id = f"repeater_{public_key}"

@@ -15,10 +15,33 @@
     margin-top: 1;
 }
 
-#trace_contacts Button {
-    width: 100%;
+/* The contacts pane scrolls via #trace_contacts, so the list itself
+   must not get its own scrollbar — and must not be clamped to the
+   viewport (OptionList's default max-height: 100% would clip entries;
+   a huge vh cap lets it grow to full content height). */
+#trace_contact_list {
+    height: auto;
+    max-height: 10000vh;
+    overflow-y: hidden;
+    border: none;
+    padding: 0;
     margin: 0;
+    background: transparent;
+}
+
+#trace_contact_list .option-list--option {
+    width: 100%;
+    height: 1;
     padding: 0 1;
+    text-align: left;
+    content-align: left middle;
+    background: transparent;
+}
+
+#trace_contact_list .option-list--option-highlighted,
+#trace_contact_list .option-list--option-hover {
+    background: $accent;
+    color: $text;
 }
 
 #trace_right {

@@ -142,16 +142,33 @@ class Contact_chat(VerticalScroll):
         await self._load_history()
 
     async def _load_history(self) -> None:
-        """Mount stored messages for this contact, oldest first."""
+        """Mount stored messages for this contact, oldest first.
+
+        Builds all label widgets first and mounts them in a single batch —
+        mounting one by one is slow for long histories.
+        """
         store = self.client.store
         if store is None:
             return
+        messages = self.query_one("#messages", VerticalScroll)
+        if self.query("#placeholder"):
+            await self.query_one("#placeholder").remove()
+
+        widgets = []
         for m in store.load_history(KIND_CONTACT, self.pubkey_prefix):
+            ts = m.get("ts")
+            if ts is not None:
+                if self._last_ts is None or ts - self._last_ts >= self.TS_GAP:
+                    widgets.append(Label(self._fmt_ts(ts), classes="chat_ts"))
+                self._last_ts = ts
             if m.get("dir") == "out":
-                label = Label(m.get("text", ""), classes="chat_own")
+                widgets.append(Label(m.get("text", ""), classes="chat_own"))
             else:
-                label = MentionLabel(self.contact_name, f" {m.get('text', '')}")
-            await self.mount_message(label, ts=m.get("ts"))
+                widgets.append(MentionLabel(self.contact_name, f" {m.get('text', '')}"))
+
+        if widgets:
+            await messages.mount(*widgets)
+            messages.scroll_end(animate=False)
 
     def _update_save_toggle(self) -> None:
         store = self.client.store

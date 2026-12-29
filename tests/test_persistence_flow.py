@@ -19,7 +19,7 @@ sys.path.insert(0, PROJECT)
 
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal
-from textual.widgets import Checkbox, Label, RichLog, TabbedContent, TabPane
+from textual.widgets import Checkbox, Label, OptionList, RichLog, TabbedContent, TabPane
 
 from screens.Channel_chat import Channel_chat
 from screens.confirm_dialog import ConfirmDialog
@@ -165,7 +165,7 @@ async def main():
         sidebar = app.query_one(TestSidebar)
         await sidebar.render_channels()
         await pilot.pause()
-        names = [str(b.render()) for b in sidebar.query(".channel_click")]
+        names = [str(o.prompt) for o in sidebar.query_one("#channel-list", OptionList).options]
         check("sidebar shows ★ TestKanalen", any("★" in n and "TestKanalen" in n for n in names))
 
         # --- 3. Save-history toggle ---

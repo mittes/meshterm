@@ -5,7 +5,8 @@ import types
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from textual.widgets import Input, Button
+from textual.css.query import NoMatches
+from textual.widgets import Input, OptionList
 
 
 class FakeStore:
@@ -54,6 +55,11 @@ class StubClient:
         return "X"
 
 
+def options(app, list_id):
+    """Option objects currently shown in a sidebar OptionList."""
+    return app.query_one(f"#{list_id}", OptionList).options
+
+
 async def main():
     from interface import MeshTerm
 
@@ -71,9 +77,9 @@ async def main():
         await mesh_sidebar.render_contacts_and_repeaters()
         await pilot.pause()
 
-        channels = app.query("#channel-list Button")
-        contacts = app.query("#contact-list Button")
-        repeaters = app.query("#repeater-list Button")
+        channels = options(app, "channel-list")
+        contacts = options(app, "contact-list")
+        repeaters = options(app, "repeater-list")
         print("channels:", len(channels), "contacts:", len(contacts), "repeaters:", len(repeaters))
         assert len(channels) == 2 and len(contacts) == 2 and len(repeaters) == 1
 
@@ -86,23 +92,24 @@ async def main():
         assert app.query_one("#favorites").styles.display == "none"
 
         # unread prefix on channel 0
-        btn = channels[0]
-        assert "General" in btn.label.plain
-        assert "(2)" in btn.label.plain  # unread prefix
+        ch = channels[0]
+        assert "General" in ch.prompt
+        assert "(2)" in ch.prompt  # unread prefix
 
         # unread prefix on contacts, keyed by pubkey prefix
-        labels = {b.name: b.label.plain for b in contacts}
-        assert labels["aa11"].startswith("(3) Alice"), labels
-        assert labels["bb22"] == "Bob", labels  # no unread -> no prefix
+        prompts = {o.id: o.prompt for o in contacts}
+        assert "Alice" in prompts["contact:aa11"], prompts
+        assert "(3)" in prompts["contact:aa11"], prompts
+        assert prompts["contact:bb22"] == "Bob", prompts  # no unread -> no prefix
 
         # filter; searching auto-expands the collapsed lists
         search = app.query_one("#search", Input)
         search.value = "ali"
         await mesh_sidebar.on_search_changed(types.SimpleNamespace(value="ali"))
         await pilot.pause()
-        channels = app.query("#channel-list Button")
-        contacts = app.query("#contact-list Button")
-        repeaters = app.query("#repeater-list Button")
+        channels = options(app, "channel-list")
+        contacts = options(app, "contact-list")
+        repeaters = options(app, "repeater-list")
         print("after filter 'ali' -> channels:", len(channels), "contacts:", len(contacts), "repeaters:", len(repeaters))
         assert len(channels) == 0 and len(contacts) == 1 and len(repeaters) == 0
         assert app.query_one("#contacts-collapse", Collapsible).collapsed is False
@@ -112,41 +119,43 @@ async def main():
         search.value = ""
         await mesh_sidebar.on_search_changed(types.SimpleNamespace(value=""))
         await pilot.pause()
-        assert len(app.query("#channel-list Button")) == 2
-        assert len(app.query("#contact-list Button")) == 2
-        assert len(app.query("#repeater-list Button")) == 1
+        assert len(options(app, "channel-list")) == 2
+        assert len(options(app, "contact-list")) == 2
+        assert len(options(app, "repeater-list")) == 1
         assert app.query_one("#contacts-collapse", Collapsible).collapsed is True
         assert app.query_one("#repeaters-collapse", Collapsible).collapsed is True
 
-        # clicking a contact still carries the right name payload
-        btn = app.query_one("#contact-list Button")
-        print("contact button name:", btn.name, "classes:", btn.classes)
+        # clicking a contact still carries the right identity payload
+        first = options(app, "contact-list")[0]
+        print("contact option id:", first.id, "prompt:", first.prompt)
+        assert first.id == "contact:aa11"
 
         # --- diff-based rendering ---
-        # 1. Unchanged data: same Button objects, zero UI work.
-        before = {b.name: b for b in app.query("#contact-list Button")}
+        # 1. Unchanged data: same option objects, zero UI work.
+        before = {o.id: o for o in options(app, "contact-list")}
         await mesh_sidebar.render_channels()
         await mesh_sidebar.render_contacts_and_repeaters()
         await pilot.pause()
-        after = {b.name: b for b in app.query("#contact-list Button")}
-        assert all(before[k] is after[k] for k in before), "buttons should be reused"
-        print("unchanged render: same button objects")
+        after = {o.id: o for o in options(app, "contact-list")}
+        assert all(before[k] is after[k] for k in before), "options should be reused"
+        print("unchanged render: same option objects")
 
-        # 2. Label-only change (new unread) updates the button in place.
+        # 2. Label-only change (new unread) updates the option in place.
         client.contacts_messages["bb22"] = ["m"]
         await mesh_sidebar.render_contacts_and_repeaters()
         await pilot.pause()
-        bob = next(b for b in app.query("#contact-list Button") if b.name == "bb22")
-        assert bob is before["bb22"], "label change must not rebuild the list"
-        assert "(1) Bob" in bob.label.plain, bob.label.plain
-        print("unread update: label patched in place")
+        cl = app.query_one("#contact-list", OptionList)
+        bob = cl.get_option("contact:bb22")
+        assert bob is before["contact:bb22"], "label change must not rebuild the list"
+        assert "(1)" in bob.prompt and "Bob" in bob.prompt, bob.prompt
+        print("unread update: prompt patched in place")
 
         # 3. New contact triggers a full rebuild of that list only.
         client.contacts["dd44"] = {"public_key": "dd44", "adv_name": "Dave", "type": 1, "last_advert": 4}
         await mesh_sidebar.render_contacts_and_repeaters()
         await pilot.pause()
-        assert len(app.query("#contact-list Button")) == 3
-        assert len(app.query("#repeater-list Button")) == 1
+        assert len(options(app, "contact-list")) == 3
+        assert len(options(app, "repeater-list")) == 1
         print("new contact: list rebuilt")
 
         # --- favorites section ---
@@ -159,12 +168,12 @@ async def main():
         await pilot.pause()
         from textual.containers import Vertical
         assert app.query_one("#favorites", Vertical).styles.display == "block"
-        contact_favs = {b.name: b for b in app.query("#favorite-contacts Button")}
-        repeater_favs = {b.name: b for b in app.query("#favorite-repeaters Button")}
-        assert list(contact_favs) == ["aa11"], contact_favs
-        assert list(repeater_favs) == ["repeater_cc33"], repeater_favs
-        assert "★" in contact_favs["aa11"].label.plain
-        assert "★" in repeater_favs["repeater_cc33"].label.plain
+        contact_favs = {o.id: o for o in options(app, "favorite-contacts")}
+        repeater_favs = {o.id: o for o in options(app, "favorite-repeaters")}
+        assert list(contact_favs) == ["contact:aa11"], contact_favs
+        assert list(repeater_favs) == ["repeater:cc33"], repeater_favs
+        assert "★" in contact_favs["contact:aa11"].prompt
+        assert "★" in repeater_favs["repeater:cc33"].prompt
         # the contact list itself stays collapsed by default
         assert app.query_one("#contacts-collapse", Collapsible).collapsed is True
         print("favorites: contacts + repeaters visible while lists collapsed")
@@ -174,33 +183,25 @@ async def main():
         await mesh_sidebar.render_contacts_and_repeaters()
         await pilot.pause()
         assert app.query_one("#favorites", Vertical).styles.display == "none"
-        assert len(app.query("#favorite-contacts Button")) == 0
-        assert len(app.query("#favorite-repeaters Button")) == 0
+        assert len(options(app, "favorite-contacts")) == 0
+        assert len(options(app, "favorite-repeaters")) == 0
         print("favorites: hidden when none marked")
 
-        # Shutdown race: the sidebar detaches while a render is in flight
-        # (interval fires, app exits mid-render). Must not crash with
-        # MountError. Simulate by detaching the sidebar inside the first
-        # remove_children, so the subsequent mounts hit a detached widget.
-        # (the diff render only calls remove_children when data changed, so
-        # add one more contact to force a rebuild)
-        client.contacts["ee55"] = {"public_key": "ee55", "adv_name": "Eve", "type": 1, "last_advert": 5}
+        # Shutdown race: the widget tree disappears mid-render (app exits,
+        # query_one no longer matches). Must not crash with NoMatches.
+        # Simulate by making #contact-list unresolvable during a render.
+        orig_query_one = mesh_sidebar.query_one
 
-        from textual.containers import VerticalScroll
+        def racing_query_one(selector, *args, **kwargs):
+            if selector == "#contact-list":
+                raise NoMatches()
+            return orig_query_one(selector, *args, **kwargs)
 
-        orig_remove = VerticalScroll.remove_children
-
-        async def racing_remove(self, *args, **kwargs):
-            result = await orig_remove(self, *args, **kwargs)
-            if self.id == "contact-list":
-                await mesh_sidebar.remove()
-            return result
-
-        VerticalScroll.remove_children = racing_remove
+        mesh_sidebar.query_one = racing_query_one
         try:
             await mesh_sidebar.render_contacts_and_repeaters()
         finally:
-            VerticalScroll.remove_children = orig_remove
+            mesh_sidebar.query_one = orig_query_one
         print("shutdown race: no crash")
 
         # A fully detached sidebar simply no-ops.

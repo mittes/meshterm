@@ -58,12 +58,3 @@ MeshSidebar #favorites-repeaters-title {
     padding: 0;
 }
 
-MeshSidebar #channel-list Button,
-MeshSidebar #contact-list Button,
-MeshSidebar #repeater-list Button,
-MeshSidebar #favorite-contacts Button,
-MeshSidebar #favorite-repeaters Button {
-    width: 30;
-    content-align: left middle;
-    text-align: left;
-}

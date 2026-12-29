@@ -129,18 +129,33 @@ class Channel_chat(VerticalScroll):
             await self._load_history()
 
     async def _load_history(self) -> None:
-        """Mount stored messages for this channel, oldest first."""
+        """Mount stored messages for this channel, oldest first.
+
+        Builds all label widgets first and mounts them in a single batch —
+        mounting one by one is slow for long histories.
+        """
         store = self.client.store
         key = self._fav_key()
         if store is None or key is None:
             return
         self._update_save_toggle()
+        messages = self.query_one("#messages", VerticalScroll)
+        if self.query("#placeholder"):
+            await self.query_one("#placeholder").remove()
+
+        widgets = []
         for m in store.load_history(KIND_CHANNEL, key):
+            ts = m.get("ts")
+            if ts is not None:
+                if self._last_ts is None or ts - self._last_ts >= self.TS_GAP:
+                    widgets.append(Label(self._fmt_ts(ts), classes="chat_ts"))
+                self._last_ts = ts
             classes = "chat_own" if m.get("dir") == "out" else None
-            await self.mount_message(
-                channel_message(m.get("text", ""), classes=classes),
-                ts=m.get("ts"),
-            )
+            widgets.append(channel_message(m.get("text", ""), classes=classes))
+
+        if widgets:
+            await messages.mount(*widgets)
+            messages.scroll_end(animate=False)
 
     def _update_save_toggle(self) -> None:
         store = self.client.store

@@ -11,7 +11,7 @@ from meshcore.events import Event
 from meshcore_client import MeshCoreClient
 import screens.trace as tr
 from textual.app import App, ComposeResult
-from textual.widgets import Button, Input, Label, RichLog, TabbedContent, TabPane
+from textual.widgets import Button, Input, Label, OptionList, RichLog, TabbedContent, TabPane
 
 KEY_A = "aabbccdd" + "11" * 28
 KEY_B = "99eeff00" + "22" * 28
@@ -186,6 +186,19 @@ def writes_text(rl):
     return "\n".join(str(w) for w in rl._captured)
 
 
+def option_ids(trace):
+    """Pubkey-IDn på varje rad i trace-OptionListen, i renderingsordning."""
+    olist = trace.query_one("#trace_contact_list", OptionList)
+    return [o.id for o in olist.options]
+
+
+def select_contact(trace, option_id):
+    """Simulera ett klick på en repeater i trace-OptionListen."""
+    olist = trace.query_one("#trace_contact_list", OptionList)
+    index = [o.id for o in olist.options].index(option_id)
+    olist.post_message(OptionList.OptionSelected(olist, olist.options[index], index))
+
+
 async def settle(pilot, n=6):
     """Pump the app enough for async handler chains to complete."""
     for _ in range(n):
@@ -210,36 +223,30 @@ async def test_ui():
                                     real_write(*a, **k))[1]
 
         # 1. Kontakter renderade
-        btns = trace.query(".trace_pick")
-        check("ui: only repeaters rendered", len(btns) == 2)
-        try:
-            trace.query_one(f"#trace_contact_{KEY_C}")
-            check("ui: chat contact filtered out", False)
-        except Exception:
-            check("ui: chat contact filtered out", True)
+        check("ui: only repeaters rendered", option_ids(trace) == [KEY_A, KEY_B])
+        check("ui: chat contact filtered out", KEY_C not in option_ids(trace))
 
         # 2. Sökfilter (programmatic value + Changed event, som riktig input)
         search = trace.query_one("#trace_search", Input)
         search.value = "alp"
         search.post_message(Input.Changed(search, "alp"))
         await settle(pilot)
-        btns = trace.query(".trace_pick")
-        check("ui: search filters", len(btns) == 1)
+        check("ui: search filters", len(option_ids(trace)) == 1)
         search.value = ""
         search.post_message(Input.Changed(search, ""))
         await settle(pilot)
-        check("ui: search cleared", len(trace.query(".trace_pick")) == 2)
+        check("ui: search cleared", len(option_ids(trace)) == 2)
 
         # 3. Klick på kontakt -> vald; klick igen -> lägggs till igen
         # (samma repeater får förekomma flera gånger, t.ex. A → B → A)
         # (Använd färska queries — DOMQuery cache:ar nodes vid första
         #  utvärderingen, så en gammal query pekar på borttagna knappar.)
-        trace.query_one(f"#trace_contact_{KEY_A}").press()
+        select_contact(trace, KEY_A)
         await settle(pilot)
         check("ui: contact selected", trace.selected == [KEY_A])
         rows = trace.query(".trace_sel_row")
         check("ui: selected row mounted", len(rows) == 1)
-        trace.query_one(f"#trace_contact_{KEY_A}").press()
+        select_contact(trace, KEY_A)
         await settle(pilot)
         check("ui: second click adds duplicate",
               trace.selected == [KEY_A, KEY_A])
@@ -249,8 +256,8 @@ async def test_ui():
               len(trace.query(".trace_hint")) == 1)
 
         # 4. Ordning + ta bort via ✕ (index-baserat)
-        trace.query_one(f"#trace_contact_{KEY_A}").press()
-        trace.query_one(f"#trace_contact_{KEY_B}").press()
+        select_contact(trace, KEY_A)
+        select_contact(trace, KEY_B)
         await settle(pilot)
         check("ui: order preserved", trace.selected == [KEY_A, KEY_B])
         trace.query_one("#trace_rm_0").press()
@@ -267,7 +274,7 @@ async def test_ui():
 
         # 6. Start trace -> pending, tag sparat
         client.send_results.append((True, 777, 0))
-        trace.query_one(f"#trace_contact_{KEY_A}").press()
+        select_contact(trace, KEY_A)
         await settle(pilot)
         trace.query_one("#trace_start").press()
         for _ in range(5):
