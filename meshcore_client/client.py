@@ -98,6 +98,11 @@ class MeshCoreClient(
         # — otherwise replies get mixed up between callers.
         self._cli_lock = asyncio.Lock()
 
+        # Serializes repeater logins: LOGIN_SUCCESS/FAILED events carry a
+        # pubkey prefix that older firmware omits, so two concurrent logins
+        # could otherwise capture each other's (prefix-less) answer.
+        self._login_lock = asyncio.Lock()
+
         # ACK tracking for direct messages: the radio dispatches an ACK
         # event carrying only the 4-byte code returned as `expected_ack`
         # by send_msg. Futures are registered before send so an ACK that

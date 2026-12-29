@@ -51,6 +51,10 @@ class RepeaterMixin:
                 or ""
             )
             logger.info("login: got %s (pubkey_prefix=%r)", event.type, prefix)
+            # A prefix-less event is only acceptable when there is exactly
+            # one waiter: logins are serialized under _login_lock, so any
+            # such event during our wait can only belong to us. If a future
+            # change ever allows concurrent logins, tighten this again.
             if not prefix or prefix.lower() == public_key[:12].lower():
                 box["event"] = event
                 received.set()
@@ -73,49 +77,54 @@ class RepeaterMixin:
                 payload.get("tag"), payload.get("data"),
             )
 
-        sub_success = self.mc.subscribe(EventType.LOGIN_SUCCESS, on_login_event)
-        sub_failed = self.mc.subscribe(EventType.LOGIN_FAILED, on_login_event)
-        sub_binary = self.mc.subscribe(EventType.BINARY_RESPONSE, on_binary)
-        try:
-            res = await self.mc.commands.send_login(public_key, password)
-            logger.info("login: send_login ack -> %s %s", res.type, res.payload)
-            if res.type == EventType.ERROR:
-                logger.warning("login: send_login failed: %s", res.payload)
-                return False, None
-
-            # The firmware's suggested_timeout is in ms (×800 units); fallback
-            # 15 s, everything capped by the timeout parameter
-            suggested = (res.payload or {}).get("suggested_timeout", 0)
-            wait = suggested / 800 if suggested else 15.0
-            wait = min(wait, timeout)
-            logger.info("login: waiting up to %.1f s for the repeater's answer", wait)
-
+        # Serialize logins: older firmware sends LOGIN_SUCCESS/FAILED
+        # without a pubkey prefix, and the permissive fallback above would
+        # let two concurrent logins capture each other's answer.
+        login_lock = getattr(self, "_login_lock", None) or asyncio.Lock()
+        async with login_lock:
+            sub_success = self.mc.subscribe(EventType.LOGIN_SUCCESS, on_login_event)
+            sub_failed = self.mc.subscribe(EventType.LOGIN_FAILED, on_login_event)
+            sub_binary = self.mc.subscribe(EventType.BINARY_RESPONSE, on_binary)
             try:
-                await asyncio.wait_for(received.wait(), timeout=wait)
-            except asyncio.TimeoutError:
-                logger.warning(
-                    "login: no LOGIN_SUCCESS/LOGIN_FAILED within %.1f s — "
-                    "the repeater stayed silent (wrong password, key not in "
-                    "its ACL, or no route back to this client)", wait,
-                )
-                return False, None
+                res = await self.mc.commands.send_login(public_key, password)
+                logger.info("login: send_login ack -> %s %s", res.type, res.payload)
+                if res.type == EventType.ERROR:
+                    logger.warning("login: send_login failed: %s", res.payload)
+                    return False, None
 
-            event = box["event"]
-            if event.type == EventType.LOGIN_FAILED:
-                logger.warning("login: repeater answered LOGIN_FAILED")
-                return False, None
+                # The firmware's suggested_timeout is in ms (×800 units); fallback
+                # 15 s, everything capped by the timeout parameter
+                suggested = (res.payload or {}).get("suggested_timeout", 0)
+                wait = suggested / 800 if suggested else 15.0
+                wait = min(wait, timeout)
+                logger.info("login: waiting up to %.1f s for the repeater's answer", wait)
 
-            logger.info("login: success, payload=%s", event.payload)
-            return True, dict(event.payload or {})
-        except Exception as exc:
-            log_exception("repeater.RepeaterMixin.on_binary", exc)
-            logger.exception("login: unexpected error")
-            return False, None
-        finally:
-            if self.mc is not None:
-                self.mc.unsubscribe(sub_success)
-                self.mc.unsubscribe(sub_failed)
-                self.mc.unsubscribe(sub_binary)
+                try:
+                    await asyncio.wait_for(received.wait(), timeout=wait)
+                except asyncio.TimeoutError:
+                    logger.warning(
+                        "login: no LOGIN_SUCCESS/LOGIN_FAILED within %.1f s — "
+                        "the repeater stayed silent (wrong password, key not in "
+                        "its ACL, or no route back to this client)", wait,
+                    )
+                    return False, None
+
+                event = box["event"]
+                if event.type == EventType.LOGIN_FAILED:
+                    logger.warning("login: repeater answered LOGIN_FAILED")
+                    return False, None
+
+                logger.info("login: success, payload=%s", event.payload)
+                return True, dict(event.payload or {})
+            except Exception as exc:
+                log_exception("repeater.RepeaterMixin.login_repeater", exc)
+                logger.exception("login: unexpected error")
+                return False, None
+            finally:
+                if self.mc is not None:
+                    self.mc.unsubscribe(sub_success)
+                    self.mc.unsubscribe(sub_failed)
+                    self.mc.unsubscribe(sub_binary)
 
     async def logout_repeater(self, public_key):
         """Fire-and-forget logout (LOGOUT_REQ 0x1d) toward a repeater."""
@@ -179,7 +188,7 @@ class RepeaterMixin:
             log_exception("repeater.RepeaterMixin.repeater_owner_info", exc)
             return None
 
-    async def repeater_cli(self, public_key, command, timeout=30):
+    async def repeater_cli(self, public_key, command, timeout=15):
         """Sends a CLI command to a repeater and waits for the reply.
 
         MeshCore's remote CLI: the command is sent as a DM with
@@ -198,6 +207,12 @@ class RepeaterMixin:
         prefix = public_key[:12].lower()
         received = asyncio.Event()
         box = {}
+        # The protocol has no request-id, so a delayed reply from a
+        # previous (timed-out) command would otherwise be accepted as
+        # this command's reply. We stamp the send time and drop anything
+        # dispatched before it; correlation after the send is
+        # best-effort on the pubkey prefix alone.
+        sent_mono = [None]
 
         async def on_reply(event):
             msg = event.payload or {}
@@ -205,6 +220,10 @@ class RepeaterMixin:
                 return
             if (msg.get("pubkey_prefix") or "").lower() != prefix:
                 return
+            if sent_mono[0] is not None:
+                # Reply surfaced before we sent this command: stale.
+                if asyncio.get_running_loop().time() < sent_mono[0]:
+                    return
             box["text"] = msg.get("text", "")
             received.set()
 
@@ -213,6 +232,7 @@ class RepeaterMixin:
             # in-progress command would catch that command's reply as its own.
             sub = self.mc.subscribe(EventType.CONTACT_MSG_RECV, on_reply)
             try:
+                sent_mono[0] = asyncio.get_running_loop().time()
                 res = await self.mc.commands.send_cmd(
                     public_key, command, dst_type=AdvType.REPEATER.value
                 )
@@ -232,7 +252,7 @@ class RepeaterMixin:
 
                 return box.get("text")
             except Exception as exc:
-                log_exception("repeater.RepeaterMixin.on_reply", exc)
+                log_exception("repeater.RepeaterMixin.repeater_cli", exc)
                 return None
             finally:
                 if self.mc is not None:
