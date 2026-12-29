@@ -28,10 +28,19 @@ class ConnectionMixin:
             self._status_listeners.remove(callback)
 
     def notify(self, status, message):
+        # Each listener is isolated: one raising callback (a UI bug, say)
+        # must not stop the others from being notified, and must not make
+        # the caller mistake a UI failure for a connection failure.
         if self.on_status:
-            self.on_status(status, message)
+            try:
+                self.on_status(status, message)
+            except Exception as exc:
+                log_exception("connection.notify(on_status)", exc)
         for callback in list(self._status_listeners):
-            callback(status, message)
+            try:
+                callback(status, message)
+            except Exception as exc:
+                log_exception("connection.notify(listener)", exc)
 
     def _clear_device_state(self):
         """Drop channel/contact state from the previous radio session.
