@@ -180,6 +180,31 @@ async def _client_unit_checks(NOW):
     check("client: expired pruned on register",
           old not in c4._echo_trackers and new in c4._echo_trackers)
 
+    # Expiry with 0 echoes is logged at DEBUG (mismatch diagnosable)
+    import logging
+    records = []
+
+    class _Cap(logging.Handler):
+        def emit(self, record):
+            records.append(record)
+
+    mlog = logging.getLogger("meshterm")
+    cap = _Cap()
+    mlog.addHandler(cap)
+    old_level = mlog.level
+    mlog.setLevel(logging.DEBUG)
+    try:
+        c6 = make_client([])
+        h6 = c6._register_echo_tracker(0, 3, "gone")
+        c6._echo_trackers[h6]["deadline"] = NOW[0] - 1
+        c6._register_echo_tracker(0, 4, "fresh")
+    finally:
+        mlog.removeHandler(cap)
+        mlog.setLevel(old_level)
+    check("client: 0-echo expiry logged at DEBUG",
+          any(r.levelno == logging.DEBUG and "echo.expired" in r.getMessage()
+              for r in records))
+
     # Listener list: no duplicates, removal works
     c5 = make_client([])
     def listener(*a):

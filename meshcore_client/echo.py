@@ -1,5 +1,8 @@
+import logging
 import time
 from hashlib import sha256
+
+_LOG = logging.getLogger("meshterm")
 
 
 class EchoMixin:
@@ -41,14 +44,29 @@ class EchoMixin:
         digest = sha256(ts.to_bytes(4, "little") + text.encode("utf-8")).digest()
         return int.from_bytes(digest[:4], "little")
 
+    def _reap_echo_trackers(self, now):
+        """Drop expired trackers. A tracker that never counted an echo
+        means our precomputed hash never matched any RX_LOG_DATA msg_hash
+        — usually a node-name mismatch with the firmware — so log it at
+        DEBUG (visible with MESHTERM_DEBUG=1) to make that diagnosable.
+        """
+        for h, t in list(self._echo_trackers.items()):
+            if now >= t["deadline"]:
+                del self._echo_trackers[h]
+                if t["count"] == 0:
+                    _LOG.debug(
+                        "echo.expired: chan %s msg_hash %08x saw 0 echoes in %ss "
+                        "(hash mismatch with firmware, or nobody repeated it)",
+                        t["chan"],
+                        h,
+                        self._echo_deadline_s,
+                    )
+
     def _register_echo_tracker(self, channel_idx, ts, message):
         msg_hash = self._echo_msg_hash(ts, message)
         now = time.time()
         # Keep the buffer small and fresh, dropping the oldest entries.
-        self._echo_trackers = {
-            h: t for h, t in self._echo_trackers.items()
-            if now < t["deadline"]
-        }
+        self._reap_echo_trackers(now)
         self._echo_trackers[msg_hash] = {
             "chan": channel_idx,
             "ts": ts,
@@ -56,7 +74,16 @@ class EchoMixin:
             "deadline": now + self._echo_deadline_s,
         }
         while len(self._echo_trackers) > self._echo_max_trackers:
-            self._echo_trackers.pop(next(iter(self._echo_trackers)))
+            # Insertion order: the first entry is the oldest.
+            old_h, old = next(iter(self._echo_trackers.items()))
+            del self._echo_trackers[old_h]
+            if old["count"] == 0:
+                _LOG.debug(
+                    "echo.evicted: chan %s msg_hash %08x dropped early "
+                    "(buffer full) with 0 echoes counted",
+                    old["chan"],
+                    old_h,
+                )
         return msg_hash
 
     def handle_rx_log_event(self, event):
@@ -73,11 +100,9 @@ class EchoMixin:
         if msg_hash is None:
             return
 
+        self._reap_echo_trackers(time.time())
         tracker = self._echo_trackers.get(msg_hash)
         if tracker is None:
-            return
-        if time.time() >= tracker["deadline"]:
-            del self._echo_trackers[msg_hash]
             return
 
         tracker["count"] += 1
