@@ -1,9 +1,17 @@
 import asyncio
+import logging
 import os
 
 from meshcore import EventType, MeshCore
 
 from meshcore_client.errors import log_exception
+
+logger = logging.getLogger("meshterm")
+
+# Safety valve for the message drain after connect: a flooded or buggy
+# firmware queue must not be able to keep the connect flow (appstart,
+# contacts, channels) waiting forever.
+_MAX_DRAIN_MSGS = 500
 
 
 class ConnectionMixin:
@@ -125,10 +133,22 @@ class ConnectionMixin:
 
                     await self.mc.start_auto_message_fetching()
 
-                    while True:
+                    # Drain whatever the firmware queued while we were
+                    # connecting. Bounded so a stuck/flooded queue cannot
+                    # livelock the connect flow — on the cap we warn and
+                    # continue with appstart etc. anyway.
+                    drained = 0
+                    while drained < _MAX_DRAIN_MSGS:
                         res = await self.mc.commands.get_msg()
                         if res.type in (EventType.NO_MORE_MSGS, EventType.ERROR):
                             break
+                        drained += 1
+                    else:
+                        logger.warning(
+                            "message drain hit the %d-message cap; "
+                            "continuing with connect anyway",
+                            _MAX_DRAIN_MSGS,
+                        )
 
                     result = await self.mc.commands.send_appstart()
                     self.node_info = result.payload
