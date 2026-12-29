@@ -2,6 +2,7 @@ import time
 
 from meshcore import EventType
 
+from meshcore_client.errors import log_exception
 from storage import KIND_CHANNEL, KIND_CONTACT, channel_fingerprint
 
 # Upper bound on unread messages kept per conversation while its tab is
@@ -68,8 +69,14 @@ class MessageMixin:
 
         # Single dispatch point: listeners are chat tabs currently interested
         # in this channel. They mount messages from the buffer in order.
+        # Each callback is isolated: a failing listener (e.g. a tab closed
+        # while an earlier await was in flight) must not break dispatch to
+        # the remaining listeners or escape into the event dispatcher.
         for callback in list(self._channel_message_listeners.get(idx, ())):
-            await callback(msg)
+            try:
+                await callback(msg)
+            except Exception as e:
+                log_exception("messages.handle_channel_message", e)
 
     async def handle_contact_message(self, event):
         msg = event.payload
@@ -97,7 +104,10 @@ class MessageMixin:
             )
 
         for callback in list(self._contact_message_listeners.get(prefix, ())):
-            await callback(msg)
+            try:
+                await callback(msg)
+            except Exception as e:
+                log_exception("messages.handle_contact_message", e)
 
     def pop_channel_messages(self, idx):
         return self.channels_messages.pop(idx, [])
