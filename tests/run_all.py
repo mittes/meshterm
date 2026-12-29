@@ -18,6 +18,10 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
+# Per-script wall-clock limit. A self-contained script that never exits
+# must not block the whole suite (or CI) forever.
+SCRIPT_TIMEOUT = 120
+
 
 def main() -> int:
     pattern = sys.argv[1] if len(sys.argv) > 1 else ""
@@ -34,7 +38,14 @@ def main() -> int:
     failed = []
     for script in scripts:
         name = os.path.basename(script)
-        result = subprocess.run([sys.executable, script], cwd=HERE, env=env)
+        try:
+            result = subprocess.run(
+                [sys.executable, script], cwd=HERE, env=env, timeout=SCRIPT_TIMEOUT
+            )
+        except subprocess.TimeoutExpired:
+            failed.append(name)
+            print(f"FAIL  {name} (timeout after {SCRIPT_TIMEOUT}s)")
+            continue
         status = "PASS" if result.returncode == 0 else "FAIL"
         print(f"{status}  {name}" + ("" if result.returncode == 0 else f" (exit {result.returncode})"))
         if result.returncode != 0:
