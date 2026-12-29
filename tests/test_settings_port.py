@@ -6,6 +6,7 @@ import asyncio
 import json
 import os
 import sys
+import tempfile
 
 PROJECT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, PROJECT)
@@ -42,14 +43,12 @@ def check(name, cond):
 
 
 async def main():
-    # Mock port enumeration and redirect config writes to a temp file so the
-    # real config.json is never touched.
+    # Mock port enumeration and redirect config writes to a temp dir so the
+    # real config.json is never touched (and the advisory lock file created
+    # next to it is cleaned up with it).
     list_ports_mod.comports = fake_comports
-    tmp_config = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "_tmp_test_config.json"
-    )
-    if os.path.exists(tmp_config):
-        os.unlink(tmp_config)
+    tmpdir = tempfile.TemporaryDirectory()
+    tmp_config = os.path.join(tmpdir.name, "config.json")
     storage.CONFIG_FILENAME = tmp_config
 
     try:
@@ -123,8 +122,7 @@ async def main():
 
         print(f"\n{passed}/{passed} checks passed")
     finally:
-        if os.path.exists(tmp_config):
-            os.unlink(tmp_config)
+        tmpdir.cleanup()
 
 
 if __name__ == "__main__":

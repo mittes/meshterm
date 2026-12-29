@@ -14,7 +14,19 @@ import hashlib
 import json
 import os
 import sys
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
+
+try:
+    import fcntl  # POSIX advisory locks
+except ImportError:
+    fcntl = None
+
+try:
+    import msvcrt  # Windows record locks
+except ImportError:
+    msvcrt = None
 
 DEFAULT_DATA_DIR = "~/.local/share/meshterm"
 DEFAULT_PORT = "/dev/ttyACM0"
@@ -57,19 +69,67 @@ def _read_json(path: Path, default):
     return data if isinstance(data, type(default)) else default
 
 
+@contextmanager
+def _locked(path: Path):
+    """Best-effort advisory lock guarding concurrent writes to `path`.
+
+    Two app instances sharing one data directory would otherwise race on
+    the temp file and clobber each other's saves. The lock lives in a
+    separate `*.lock` file (never deleted) so it keeps referring to the
+    same inode even as the data file is atomically replaced. POSIX uses
+    flock, Windows uses record locks; if locking is unavailable the write
+    simply proceeds unlocked.
+    """
+    fh = None
+    try:
+        fh = open(path.with_name(path.name + ".lock"), "a+b")
+        if fcntl is not None:
+            fcntl.flock(fh, fcntl.LOCK_EX)
+        elif msvcrt is not None:
+            msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
+    except OSError:
+        if fh is not None:
+            fh.close()
+        fh = None  # could not lock; proceed unlocked
+    try:
+        yield
+    finally:
+        if fh is not None:
+            try:
+                if fcntl is not None:
+                    fcntl.flock(fh, fcntl.LOCK_UN)
+                elif msvcrt is not None:
+                    fh.seek(0)
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+            except OSError:
+                pass
+            fh.close()
+
+
 def _write_json(path: Path, data) -> None:
-    """Atomic *and durable* write: temp file, fsync, then os.replace.
+    """Atomic *and durable* write: lock, temp file, fsync, os.replace.
 
     The fsync before the replace matters for machine crashes: without it
     the rename can land before the data reaches disk, leaving a zero- or
-    partially-written file behind after power loss.
+    partially-written file behind after power loss. The temp name is
+    unique (mkstemp) so two writers never share a scratch file.
     """
-    tmp = path.with_name(path.name + ".tmp")
-    with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(data, fh, ensure_ascii=False, indent=1)
-        fh.flush()
-        os.fsync(fh.fileno())
-    os.replace(tmp, path)
+    with _locked(path):
+        fd, tmp = tempfile.mkstemp(
+            dir=path.parent, prefix=path.name + ".", suffix=".tmp"
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump(data, fh, ensure_ascii=False, indent=1)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp, path)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
 
 
 def load_config(config_path: str | Path | None = None) -> dict:
