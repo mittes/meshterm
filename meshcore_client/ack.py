@@ -54,7 +54,9 @@ class AckMixin:
         self._ack_futures[code] = asyncio.get_running_loop().create_future()
 
     async def wait_for_ack(self, code, timeout_s):
-        """Wait for the ACK matching code; returns the Event or None on timeout."""
+        """Wait for the ACK matching code; returns the Event or None on
+        timeout or session teardown. CancelledError propagates when the
+        caller itself is cancelled."""
         if not code:
             return None
         code = normalize_ack_code(code)
@@ -67,11 +69,21 @@ class AckMixin:
             return None
 
         try:
-            return await asyncio.wait_for(future, timeout_s)
-        except (asyncio.TimeoutError, asyncio.CancelledError):
-            return None
+            # asyncio.wait() — unlike wait_for() — does not cancel the inner
+            # future when the timeout elapses nor when this waiter is itself
+            # cancelled, so a future cancelled by _clear_device_state() can
+            # still be told apart from the waiter being cancelled.
+            done, _ = await asyncio.wait({future}, timeout=timeout_s)
         finally:
             self._ack_futures.pop(code, None)
+
+        if not done:
+            future.cancel()  # timeout: drop the stale future
+            return None
+        if future.cancelled():
+            # Session ended (_clear_device_state): no ACK will ever arrive.
+            return None
+        return future.result()
 
     def discard_ack(self, code):
         """Drop any pending state for an ACK code (cleanup on resend/unmount)."""
