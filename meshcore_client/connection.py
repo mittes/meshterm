@@ -1,15 +1,38 @@
 import asyncio
 import os
 
-from meshcore import MeshCore, EventType
+from meshcore import EventType, MeshCore
+
+from meshcore_client.errors import log_exception
 
 
 class ConnectionMixin:
     """Transport-creating, start/stop and the auto-reconnect loop."""
 
+    def add_status_listener(self, callback):
+        """Register a sync callback notified as notify(status, message)."""
+        if callback not in self._status_listeners:
+            self._status_listeners.append(callback)
+        return callback
+
+    def remove_status_listener(self, callback):
+        if callback in self._status_listeners:
+            self._status_listeners.remove(callback)
+
     def notify(self, status, message):
         if self.on_status:
             self.on_status(status, message)
+        for callback in list(self._status_listeners):
+            callback(status, message)
+
+    def _clear_device_state(self):
+        """Drop channel/contact state from the previous radio session.
+
+        Unread message buffers (channels_messages / contacts_messages) are
+        intentionally preserved so reconnecting never loses messages.
+        """
+        self.channels = {}
+        self.contacts = {}
 
     async def _create_connection(self):
         """Create the MeshCore instance for the configured transport."""
@@ -92,7 +115,7 @@ class ConnectionMixin:
                         res = await self.mc.commands.get_msg()
                         if res.type in (EventType.NO_MORE_MSGS, EventType.ERROR):
                             break
-                        
+
                     result = await self.mc.commands.send_appstart()
                     self.node_info = result.payload
 
@@ -117,9 +140,11 @@ class ConnectionMixin:
                     )
 
                 except Exception as e:
+                    log_exception("connection.ConnectionMixin.connection_loop", e)
 
                     self.mc = None
                     self.connected = False
+                    self._clear_device_state()
 
                     self.notify("disconnected", f"Connect failed: {e}")
 
@@ -169,19 +194,22 @@ class ConnectionMixin:
                 raise
 
             except Exception as e:
+                log_exception("connection.ConnectionMixin.connection_loop", e)
 
                 old_connection = self.mc
 
                 self.mc = None
                 self.connected = False
                 self.disconnected_event = False
+                self._clear_device_state()
 
                 self.notify("disconnected", str(e))
 
                 if old_connection:
                     try:
                         await old_connection.disconnect()
-                    except Exception:
+                    except Exception as exc:
+                        log_exception("connection.ConnectionMixin.connection_loop", exc)
                         pass
 
                 await asyncio.sleep(self.retry_interval)
@@ -206,10 +234,12 @@ class ConnectionMixin:
         if self.mc:
             try:
                 await self.mc.disconnect()
-            except Exception:
+            except Exception as exc:
+                log_exception("connection.ConnectionMixin.disconnect", exc)
                 pass
 
         self.mc = None
         self.connected = False
+        self._clear_device_state()
         if not shutdown:
             self.notify("disconnected", "Manual disconnect")

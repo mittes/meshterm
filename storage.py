@@ -222,8 +222,8 @@ class Store:
         for (kind, key) in self._pending:
             keys.setdefault(kind, set()).add(key)
         orphans = []
-        for kind, keys in keys.items():
-            for key in sorted(keys - valid_keys.get(kind, set())):
+        for kind, kind_keys in keys.items():
+            for key in sorted(kind_keys - valid_keys.get(kind, set())):
                 orphans.append((kind, key))
         return orphans
 

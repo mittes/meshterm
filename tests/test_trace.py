@@ -8,10 +8,11 @@ sys.path.insert(0, PROJECT)
 
 from meshcore import EventType
 from meshcore.events import Event
-from meshcore_client import MeshCoreClient
-import screens.trace as tr
 from textual.app import App, ComposeResult
-from textual.widgets import Button, Input, Label, OptionList, RichLog, TabbedContent, TabPane
+from textual.widgets import Input, OptionList, RichLog, TabbedContent, TabPane
+
+import screens.trace as tr
+from meshcore_client import MeshCoreClient
 
 KEY_A = "aabbccdd" + "11" * 28
 KEY_B = "99eeff00" + "22" * 28
@@ -163,8 +164,8 @@ class FakeTraceClient:
             self.listeners.remove(listener)
 
     def deliver(self, tag, result):
-        for l in list(self.listeners):
-            l(tag, result)
+        for listener in list(self.listeners):
+            listener(tag, result)
 
 
 class Host(App):
@@ -202,7 +203,7 @@ def select_contact(trace, option_id):
 async def settle(pilot, n=6):
     """Pump the app enough for async handler chains to complete."""
     for _ in range(n):
-        await pilot.pause()  # noqa: raw pause on purpose
+        await pilot.pause()  # raw pause on purpose
 
 
 async def test_ui():

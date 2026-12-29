@@ -10,13 +10,15 @@ PROJECT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, PROJECT)
 
 from meshcore import EventType
-from storage import Store, KIND_CONTACT
-from meshcore_client import MeshCoreClient
-import screens.Contact_chat as cc
-from screens.repeater import Repeater, RepeaterDashboard
+from message_listener_stub import with_message_listeners
 from textual import events
 from textual.app import App, ComposeResult
 from textual.widgets import Label, RichLog, TabbedContent, TabPane
+
+import screens.Contact_chat as cc
+from meshcore_client import MeshCoreClient
+from screens.repeater import Repeater, RepeaterDashboard
+from storage import KIND_CONTACT, Store
 
 KEY = "aa" * 32
 PREFIX = KEY[:12].lower()
@@ -105,6 +107,7 @@ async def test_client_unit():
 # ---------------------------------------------------------------- Part B
 # UI-flöden: Contact_chat och RepeaterDashboard.
 
+@with_message_listeners
 class FakeClient:
     def __init__(self, store):
         self.store = store

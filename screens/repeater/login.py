@@ -1,11 +1,11 @@
-from textual import on, events
+from textual import events, on
 from textual.app import ComposeResult
 from textual.containers import CenterMiddle, Container, HorizontalGroup, Vertical
 from textual.css.query import NoMatches
 from textual.widgets import Button, Checkbox, Input, Label, Rule, Static
 
-from screens.path_dialog import PathDialog
 from meshcore_client import format_contact_path
+from screens.path_dialog import PathDialog
 
 from .constants import PERM_ROLES
 from .dashboard import RepeaterDashboard
@@ -27,11 +27,10 @@ class Repeater(Container):
         self.dashboard = None
 
     def compose(self) -> ComposeResult:
-        if self.client.mc is not None:
-            contact = self.client.mc.get_contact_by_key_prefix(self.public_key)
-            if contact:
-                self.contact = contact
-                self.repeater_name = contact.get("adv_name") or "Unknown"
+        contact = self.client.get_contact_by_key_prefix(self.public_key)
+        if contact:
+            self.contact = contact
+            self.repeater_name = contact.get("adv_name") or "Unknown"
 
         yield RepeaterLogin(self)
 

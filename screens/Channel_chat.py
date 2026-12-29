@@ -1,17 +1,18 @@
 
 import time
-from datetime import datetime
 
-from textual import on, events
-from textual.app import ComposeResult
-from textual.widgets import RichLog, Label, Input, TabbedContent,Rule
-from textual.containers import VerticalScroll, HorizontalGroup, Horizontal
-from textual.css.query import NoMatches
 from meshcore import EventType
+from textual import events, on
+from textual.app import ComposeResult
+from textual.containers import Horizontal, HorizontalGroup, VerticalScroll
+from textual.css.query import NoMatches
+from textual.widgets import Input, Label, RichLog, Rule, TabbedContent
 
-from screens.confirm_dialog import ConfirmDialog
-from interface_modules.sidebar import MeshSidebar
 from interface_modules.mention_label import channel_message
+from interface_modules.sidebar import MeshSidebar
+from meshcore_client.errors import log_exception
+from screens.chat_formatting import format_timestamp
+from screens.confirm_dialog import ConfirmDialog
 from storage import KIND_CHANNEL, channel_fingerprint
 
 
@@ -24,28 +25,27 @@ class Channel_chat(VerticalScroll):
     def __init__(self, client, channel_idx):
         super().__init__()
         self.client = client
+        # Registration token for the client's message listener (not an mc
+        # subscription — the client owns all inbound message events).
         self.subscription = None
         self.channel_idx = channel_idx
         self.channel_info = {"channel_idx": channel_idx}
         self.unread_count = 0
-        self.timer = None
         self._last_ts = None  # timestamp of the last mounted message
         # Echo counting: msg_hash -> counter label id, for own messages
         # whose repeater echoes we are still tracking.
         self._echo_labels = {}
         self._echo_seq = 0
         self._echo_listener = None
+        # Channel secret is kept in memory but hidden in the header until
+        # the user clicks to reveal it briefly.
+        self._secret_hex = None
+        self._secret_revealed = False
+        self._secret_timer = None
 
     def debug(self, message):
         log = self.app.query_one("#debug_log", RichLog)
         log.write(str(message))
-
-    def _fmt_ts(self, ts):
-        """Format a unix timestamp: time only for today, date+time otherwise."""
-        dt = datetime.fromtimestamp(ts)
-        if dt.date() == datetime.now().date():
-            return dt.strftime("%H:%M")
-        return dt.strftime("%Y-%m-%d %H:%M")
 
     async def mount_message(self, label: Label, ts=None):
         """Mount a message label, removing the placeholder on first use.
@@ -59,10 +59,10 @@ class Channel_chat(VerticalScroll):
 
         if ts is not None:
             if self._last_ts is None or ts - self._last_ts >= self.TS_GAP:
-                messages.mount(Label(self._fmt_ts(ts), classes="chat_ts"))
+                await messages.mount(Label(format_timestamp(ts), classes="chat_ts"))
             self._last_ts = ts
 
-        messages.mount(label)
+        await messages.mount(label)
         messages.scroll_end(animate=False)
 
     async def _mount_own_with_echo(self, text, msg_hash):
@@ -76,15 +76,15 @@ class Channel_chat(VerticalScroll):
         await self.mount_message(row, ts=time.time())
 
         # Children can only be mounted once the row is in the DOM.
-        row.mount(Label(text, classes="chat_own_text"))
-        row.mount(Label("✓", classes="chat_status chat_status_ok"))
+        await row.mount(Label(text, classes="chat_own_text"))
+        await row.mount(Label("✓", classes="chat_status chat_status_ok"))
 
         if msg_hash is not None:
             self._echo_seq += 1
             echo_id = f"echo_count_{self._echo_seq}"
             echo = Label("⟳(0)", id=echo_id, classes="chat_echo")
             echo.styles.display = "none"
-            row.mount(echo)
+            await row.mount(echo)
             self._echo_labels[msg_hash] = echo_id
 
     def _echo_update(self, channel_idx, msg_hash, count):
@@ -111,11 +111,15 @@ class Channel_chat(VerticalScroll):
         self._echo_listener = self._echo_update
         self.client.add_echo_listener(self._echo_listener)
 
-        # Wait until MeshCore is connected
-        self.timer = self.set_interval(
-            2.0,
-            self.subscribe
+        # Message events come from the client's single pipeline; this
+        # listener survives reconnects because client.mc is recreated there.
+        self.subscription = self.client.add_channel_message_listener(
+            self.channel_idx, self.channel_handler
         )
+
+        if self.client.mc is None or not self.client.connected:
+            return
+
         channel_info = await self.client.mc.commands.get_channel(self.channel_idx)
 
         if channel_info.type == EventType.ERROR:
@@ -123,10 +127,36 @@ class Channel_chat(VerticalScroll):
         else:
             self.channel_info = channel_info.payload
             secret = (self.channel_info.get("channel_secret") or b"").hex()
-            self.query_one("#header",Label).update(f"secret: {secret}")
+            self._secret_hex = secret or None
+            self._show_secret_hidden()
             self._update_star()
             self._load_scope()
             await self._load_history()
+
+    def _show_secret_hidden(self) -> None:
+        """Hide the channel secret behind a placeholder."""
+        self._secret_revealed = False
+        if self._secret_timer is not None:
+            self._secret_timer.stop()
+            self._secret_timer = None
+        header = self.query_one("#header", Label)
+        header.update("secret: *--*" if self._secret_hex else "Secret: ")
+        header.tooltip = (
+            "Click to reveal the channel secret for 5 seconds"
+            if self._secret_hex else None
+        )
+
+    @on(events.Click, "#header")
+    def toggle_secret_visibility(self) -> None:
+        """Reveal the secret briefly on click, or hide it immediately."""
+        if not self._secret_hex:
+            return
+        if self._secret_revealed:
+            self._show_secret_hidden()
+            return
+        self._secret_revealed = True
+        self.query_one("#header", Label).update(f"secret: {self._secret_hex}")
+        self._secret_timer = self.set_timer(5.0, self._show_secret_hidden)
 
     async def _load_history(self) -> None:
         """Mount stored messages for this channel, oldest first.
@@ -148,7 +178,7 @@ class Channel_chat(VerticalScroll):
             ts = m.get("ts")
             if ts is not None:
                 if self._last_ts is None or ts - self._last_ts >= self.TS_GAP:
-                    widgets.append(Label(self._fmt_ts(ts), classes="chat_ts"))
+                    widgets.append(Label(format_timestamp(ts), classes="chat_ts"))
                 self._last_ts = ts
             classes = "chat_own" if m.get("dir") == "out" else None
             widgets.append(channel_message(m.get("text", ""), classes=classes))
@@ -249,43 +279,20 @@ class Channel_chat(VerticalScroll):
             timeout=3,
         )
 
-    async def subscribe(self):
-
-        if self.client.mc is None:
-            return
-
-        if not self.client.connected:
-            return
-
-        if self.subscription is not None:
-            return
-
-        self.subscription = self.client.mc.subscribe(
-            EventType.CHANNEL_MSG_RECV,
-            self.channel_handler,
-            attribute_filters={"channel_idx": self.channel_idx}
-        )
-
+    async def _drain_buffered(self):
+        """Mount all pending messages for this channel in arrival order."""
         for msg in self.client.pop_channel_messages(self.channel_idx):
             await self.mount_message(
                 channel_message(msg.get("text", "")),
                 ts=msg.get("sender_timestamp"),
             )
 
-        self.debug(f"Subscription: {self.subscription}")
-
-        if self.timer is not None:
-            self.timer.stop()
-            self.timer = None
-
-    async def channel_handler(self, event):
-        msg = event.payload
-
-        text = msg.get("text", "")
-
+    async def channel_handler(self, msg):
+        """Client callback: one inbound message for this channel."""
         tabbed_content = self.app.query_one(TabbedContent)
 
         if tabbed_content.active != self.parent.id:
+            # Leave the message in the client's buffer for on_show.
             self.unread_count += 1
             tabbed_content.get_tab(self.parent.id).label = (
                                 f"{self.channel_info.get('channel_name', '')}"
@@ -294,11 +301,7 @@ class Channel_chat(VerticalScroll):
                                 )
         else:
             self.unread_count = 0
-            self.client.pop_channel_messages(self.channel_idx)
-            await self.mount_message(
-                channel_message(text),
-                ts=msg.get("sender_timestamp")
-            )
+            await self._drain_buffered()
 
     @on(events.Click, "#actionDelete")
     def delete_channel(self) -> None:
@@ -341,7 +344,8 @@ class Channel_chat(VerticalScroll):
         await self.app.action_close_tab(self.parent.id)
         try:
             await self.app.query_one(MeshSidebar).render_channels()
-        except Exception:
+        except Exception as exc:
+            log_exception("Channel_chat.Channel_chat._delete_channel_flow", exc)
             pass  # sidebar not mounted; its timer will refresh anyway
 
     @on(Input.Submitted, "#input")
@@ -376,7 +380,7 @@ class Channel_chat(VerticalScroll):
     def compose(self) -> ComposeResult:
 
         with HorizontalGroup(id="messages_header"):
-            yield Label(f"Secret: ", id="header")
+            yield Label("Secret: ", id="header")
             # Flood scope override for messages sent in this channel.
             # Empty means "use the device default". Persisted per channel
             # in the app settings (see storage.channel_scope).
@@ -412,22 +416,20 @@ class Channel_chat(VerticalScroll):
                             f"[@click=app.close_tab('{self.parent.id}')]×[/]"
                             )
 
-        for msg in self.client.pop_channel_messages(self.channel_idx):
-            await self.mount_message(
-                channel_message(msg.get("text", "")),
-                ts=msg.get("sender_timestamp"),
-            )
+        await self._drain_buffered()
 
     def on_unmount(self):
-        """Tab was closed: stop the subscription and timer."""
-        if self.client.mc is not None and self.subscription is not None:
-            self.client.mc.unsubscribe(self.subscription)
+        """Tab was closed: remove the client listener and echo listener."""
+        if self.subscription is not None:
+            self.client.remove_channel_message_listener(
+                self.channel_idx, self.subscription
+            )
             self.subscription = None
 
         if self._echo_listener is not None:
             self.client.remove_echo_listener(self._echo_listener)
             self._echo_listener = None
 
-        if self.timer is not None:
-            self.timer.stop()
-            self.timer = None
+        if self._secret_timer is not None:
+            self._secret_timer.stop()
+            self._secret_timer = None

@@ -36,6 +36,9 @@ class FakeClient:
         self.remembered_passwords = {}
         self.payload = payload
 
+    def get_contact_by_key_prefix(self, public_key):
+        return self.mc.get_contact_by_key_prefix(public_key)
+
     async def login_repeater(self, public_key, password=""):
         return True, self.payload
 

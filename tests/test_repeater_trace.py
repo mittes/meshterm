@@ -11,7 +11,6 @@ Covers:
 import asyncio
 import os
 import sys
-from pathlib import Path
 
 PROJECT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, PROJECT)
@@ -49,6 +48,9 @@ class FakeClient:
         self.trace_calls = []          # list of pubkey lists passed to send_trace
         self.trace_listeners = []
         self.next_tag = 42
+
+    def get_contact_by_key_prefix(self, public_key):
+        return self.mc.get_contact_by_key_prefix(public_key)
 
     async def send_trace(self, pubkeys):
         self.trace_calls.append(list(pubkeys))

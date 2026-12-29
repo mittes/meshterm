@@ -11,10 +11,9 @@ PROJECT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, PROJECT)
 
 import screens.Settings as settings_mod
-from screens.Settings import Settings as SettingsScreen
-
-from meshcore_client import MeshCoreClient
 from interface import MeshTerm
+from meshcore_client import MeshCoreClient
+from screens.Settings import Settings as SettingsScreen
 
 FAKE_PRESETS = [
     {

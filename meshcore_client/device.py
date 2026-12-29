@@ -1,5 +1,7 @@
 from meshcore import EventType
 
+from meshcore_client.errors import log_exception
+
 
 class DeviceMixin:
     """Device info plus contact/channel book: reads, lookups and CRUD."""
@@ -15,7 +17,8 @@ class DeviceMixin:
 
         try:
             result = await self.mc.commands.send_device_query()
-        except Exception:
+        except Exception as exc:
+            log_exception("device.DeviceMixin.query_device_info", exc)
             return False
 
         if result.type == EventType.DEVICE_INFO:
@@ -38,7 +41,13 @@ class DeviceMixin:
                 self.contacts = result.payload or {}
 
     async def load_channels(self):
+        """Rebuild the channel book from the radio.
+
+        Always starts from an empty dict so channels from a previous radio
+        (or deleted on the device) cannot linger across reconnects.
+        """
         if self.mc is not None:
+            fresh = {}
             for idx in range(self.max_channels):
                 res = await self.mc.commands.get_channel(idx)
 
@@ -49,7 +58,47 @@ class DeviceMixin:
                     # later slots may still be in use.
                     continue
 
-                self.channels[idx] = res.payload
+                fresh[idx] = res.payload
+            self.channels = fresh
+
+    def get_contact_by_key_prefix(self, public_key):
+        """Single contact lookup for the UI: live radio book, cached fallback.
+
+        mc's in-memory book is authoritative while connected (it also sees
+        adverts); client.contacts is the last snapshot from get_contacts(),
+        which keeps lookups working while disconnected or after reconnect.
+        """
+        if not public_key:
+            return None
+        if self.mc is not None:
+            try:
+                contact = self.mc.get_contact_by_key_prefix(public_key)
+                if contact:
+                    return contact
+            except AttributeError:
+                pass
+        needle = public_key.lower()
+        for key, contact in (self.contacts or {}).items():
+            full = (contact.get("public_key") or key).lower()
+            if full.startswith(needle):
+                return contact
+        return None
+
+    def get_contact_by_name(self, name):
+        """Look up a contact by its advertised name (live book or snapshot)."""
+        if not name:
+            return None
+        if self.mc is not None:
+            try:
+                contact = self.mc.get_contact_by_name(name)
+                if contact:
+                    return contact
+            except AttributeError:
+                pass
+        for contact in (self.contacts or {}).values():
+            if (contact.get("adv_name") or "").lower() == name.lower():
+                return contact
+        return None
 
     async def get_channel_name_by_idx(self, channel):
         if self.mc is None:
@@ -81,10 +130,9 @@ class DeviceMixin:
         if own_key and own_key.lower().startswith(public_key.lower()):
             return (self.node_info or {}).get("name") or None
 
-        if self.mc is not None:
-            contact = self.mc.get_contact_by_key_prefix(public_key)
-            if contact:
-                return contact.get("adv_name") or None
+        contact = self.get_contact_by_key_prefix(public_key)
+        if contact:
+            return contact.get("adv_name") or None
         return None
 
     async def get_contact_name_by_pub(self, public_key):
@@ -115,7 +163,8 @@ class DeviceMixin:
             res = await self.mc.commands.set_channel(idx, name, secret)
             if res.type == EventType.ERROR:
                 return False
-        except Exception:
+        except Exception as exc:
+            log_exception("device.DeviceMixin.add_channel", exc)
             return False
 
         await self.load_channels()
@@ -144,12 +193,12 @@ class DeviceMixin:
             res = await self.mc.commands.set_channel(idx, "", b"\x00" * 16)
             if res.type == EventType.ERROR:
                 return False
-        except Exception:
+        except Exception as exc:
+            log_exception("device.DeviceMixin.delete_channel", exc)
             return False
 
-        # Drop the slot from the in-memory state as well; a full
-        # load_channels() would stop at the now-empty slot and leave
-        # the stale entry behind.
+        # Drop the slot and its unread buffer immediately; load_channels()
+        # rebuilds the whole book from the radio on the next refresh.
         self.channels.pop(idx, None)
         self.channels_messages.pop(idx, None)
         return True
@@ -181,14 +230,16 @@ class DeviceMixin:
         # is enabled; ignore failures (older firmware may not know it).
         try:
             await self.mc.commands.set_manual_add_contacts(True)
-        except Exception:
+        except Exception as exc:
+            log_exception("device.DeviceMixin.add_contact", exc)
             pass
 
         try:
             res = await self.mc.commands.update_contact(contact)
             if res.type == EventType.ERROR:
                 return False
-        except Exception:
+        except Exception as exc:
+            log_exception("device.DeviceMixin.add_contact", exc)
             return False
 
         await self.load_contacts()
@@ -220,7 +271,8 @@ class DeviceMixin:
             )
             if res.type == EventType.ERROR:
                 return False
-        except Exception:
+        except Exception as exc:
+            log_exception("device.DeviceMixin.delete_contact", exc)
             return False
 
         # Drop buffered messages for the contact and reload the book so

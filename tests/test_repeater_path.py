@@ -19,6 +19,7 @@ from meshcore import EventType
 from textual.app import App, ComposeResult
 from textual.widgets import Input
 
+from meshcore_client.device import DeviceMixin
 from meshcore_client.settings import SettingsMixin
 from screens.path_dialog import PathDialog
 from screens.repeater import Repeater, RepeaterLogin
@@ -77,10 +78,11 @@ class FakeMC:
         return None
 
 
-class TestClient(SettingsMixin):
+class TestClient(SettingsMixin, DeviceMixin):
     def __init__(self, mc):
         self.mc = mc
         self.connected = True
+        self.contacts = {}
         self.reloads = 0
 
     async def load_contacts(self):
@@ -164,7 +166,7 @@ async def check_client(failures, check):
     check("direct unknown target fails", not await client.set_contact_direct(PK))
 
 
-class FakeRepeaterClient:
+class FakeRepeaterClient(DeviceMixin):
     """Client stub for Repeater: records path operations."""
 
     def __init__(self):

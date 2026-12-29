@@ -2,17 +2,18 @@
 import asyncio
 import os
 import sys
-import time
 from hashlib import sha256
 
 PROJECT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, PROJECT)
 
 from meshcore import EventType
-from meshcore_client import MeshCoreClient
-import screens.Channel_chat as chchat
+from message_listener_stub import with_message_listeners
 from textual.app import App, ComposeResult
 from textual.widgets import Input, Label, RichLog, TabbedContent, TabPane
+
+import screens.Channel_chat as chchat
+from meshcore_client import MeshCoreClient
 
 ok = True
 
@@ -199,6 +200,7 @@ print("PART_A_" + ("OK" if ok else "FAILED"))
 # ---------------------------------------------------------------- Part B
 # UI-flöden: Channel_chat echo-rader.
 
+@with_message_listeners
 class FakeEchoClient:
     def __init__(self):
         self.store = None
@@ -231,8 +233,8 @@ class FakeEchoClient:
             self.listeners.remove(listener)
 
     def fire_echo(self, chan, msg_hash, count):
-        for l in list(self.listeners):
-            l(chan, msg_hash, count)
+        for listener in list(self.listeners):
+            listener(chan, msg_hash, count)
 
     def pop_channel_messages(self, idx):
         return []
@@ -277,9 +279,9 @@ async def test_ui():
         check("ui: send_message_channel called", client.send_calls == [(0, "hello", None)])
         rows = chat.query(".chat_own_row")
         check("ui: echo row mounted", len(rows) == 1)
-        texts = [ltext(l) for l in chat.query(".chat_own_text")]
+        texts = [ltext(lbl) for lbl in chat.query(".chat_own_text")]
         check("ui: own text", texts and texts[0] == "hello")
-        checks = [ltext(l) for l in chat.query(".chat_status_ok")]
+        checks = [ltext(lbl) for lbl in chat.query(".chat_status_ok")]
         check("ui: green check", checks and checks[0] == "✓")
         check("ui: hash mapped to label", 12345 in chat._echo_labels)
         echo = chat.query_one(".chat_echo", Label)
@@ -319,7 +321,7 @@ async def test_ui():
               client.send_calls[-1] == (0, "broken", "region#1"))
         rows = chat.query(".chat_own_row")
         check("ui: no echo row on failure", len(rows) == 1)
-        texts = [ltext(l) for l in chat.query(".chat_own")]
+        texts = [ltext(lbl) for lbl in chat.query(".chat_own")]
         check("ui: failure shows ⊘", any("⊘" in t for t in texts))
 
         # 6. Stäng flik -> lyssnare borttagen

@@ -10,8 +10,8 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from meshcore_client import MeshCoreClient
 from interface import MeshTerm
+from meshcore_client import MeshCoreClient
 
 
 async def main():
@@ -114,7 +114,7 @@ async def main():
         # Step 4: contact type select is wired (default client)
         assert contact_type.value == "client", "contact type select lost default"
 
-        # Step 5: cancel closes the tab (action_close_tab uses a 0.05 s timer)
+        # Step 5: cancel closes the tab (action_close_tab defers removal)
         cancel = form.query_one(".cancel")
         cancel.press()
         await asyncio.sleep(0.2)

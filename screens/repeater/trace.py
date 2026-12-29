@@ -22,9 +22,7 @@ class TraceMixin:
         path (direct or flood) are traced directly.
         """
         client = self.repeater.client
-        contact = None
-        if client.mc is not None:
-            contact = client.mc.get_contact_by_key_prefix(self.repeater.public_key)
+        contact = client.get_contact_by_key_prefix(self.repeater.public_key)
         if contact is None:
             contact = self.repeater.contact
         contact = contact or {}

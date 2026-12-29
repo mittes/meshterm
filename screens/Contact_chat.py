@@ -1,21 +1,21 @@
 
 import asyncio
 import time
-from datetime import datetime
 
-from textual import on, events
+from textual import events, on
 from textual.app import ComposeResult
-from textual.containers import VerticalScroll, HorizontalGroup, Horizontal
+from textual.containers import Horizontal, HorizontalGroup, VerticalScroll
 from textual.css.query import NoMatches
-from textual.widgets import RichLog, Label, Input, TabbedContent, Rule, Button, Static
-from meshcore import EventType
+from textual.widgets import Button, Input, Label, RichLog, Rule, Static, TabbedContent
 
+from interface_modules.mention_label import MentionLabel
+from interface_modules.sidebar import MeshSidebar
+from meshcore_client import format_contact_path
+from meshcore_client.errors import log_exception
+from screens.chat_formatting import format_timestamp
 from screens.confirm_dialog import ConfirmDialog
 from screens.path_dialog import PathDialog
-from interface_modules.sidebar import MeshSidebar
-from interface_modules.mention_label import MentionLabel
 from storage import KIND_CONTACT
-from meshcore_client import format_contact_path
 
 
 class Contact_chat(VerticalScroll):
@@ -27,12 +27,13 @@ class Contact_chat(VerticalScroll):
     def __init__(self, client, public_key, contact_name):
         super().__init__()
         self.client = client
+        # Registration token for the client's message listener (not an mc
+        # subscription — the client owns all inbound message events).
         self.subscription = None
         self.public_key = public_key
         self.pubkey_prefix = public_key[:12].lower()
         self.contact_name = contact_name
         self.unread_count = 0
-        self.timer = None
         self._last_ts = None  # timestamp of the last mounted message
         # ACK tracking: code -> (task, status_id, button_id)
         self._ack_tasks = {}
@@ -42,13 +43,6 @@ class Contact_chat(VerticalScroll):
     def debug(self, message):
         log = self.app.query_one("#debug_log", RichLog)
         log.write(str(message))
-
-    def _fmt_ts(self, ts):
-        """Format a unix timestamp: time only for today, date+time otherwise."""
-        dt = datetime.fromtimestamp(ts)
-        if dt.date() == datetime.now().date():
-            return dt.strftime("%H:%M")
-        return dt.strftime("%Y-%m-%d %H:%M")
 
     async def mount_message(self, label: Label, ts=None):
         """Mount a message label, removing the placeholder on first use.
@@ -62,10 +56,10 @@ class Contact_chat(VerticalScroll):
 
         if ts is not None:
             if self._last_ts is None or ts - self._last_ts >= self.TS_GAP:
-                messages.mount(Label(self._fmt_ts(ts), classes="chat_ts"))
+                await messages.mount(Label(format_timestamp(ts), classes="chat_ts"))
             self._last_ts = ts
 
-        messages.mount(label)
+        await messages.mount(label)
         messages.scroll_end(animate=False)
 
     async def _mount_own_with_ack(self, text, code, suggested_timeout_ms):
@@ -82,12 +76,12 @@ class Contact_chat(VerticalScroll):
         await self.mount_message(row, ts=time.time())
 
         # Children can only be mounted once the row is in the DOM.
-        row.mount(Label(text, classes="chat_own_text"))
-        row.mount(Label("⋯", id=status_id, classes="chat_status chat_status_pending"))
+        await row.mount(Label(text, classes="chat_own_text"))
+        await row.mount(Label("⋯", id=status_id, classes="chat_status chat_status_pending"))
         resend = Button("↻", id=button_id, classes="chat_resend" , compact=True)
         resend.tooltip = "Resend"
         resend.styles.display = "none"
-        row.mount(resend)
+        await row.mount(resend)
 
         self._resend_texts[button_id] = text
         task = asyncio.create_task(
@@ -95,13 +89,28 @@ class Contact_chat(VerticalScroll):
         )
         self._ack_tasks[code] = (task, status_id, button_id)
 
+    def _cancel_ack_for_button(self, button_id):
+        """Cancel a pending ACK worker tied to a row's resend button."""
+        for code, (task, _, row_button_id) in list(self._ack_tasks.items()):
+            if row_button_id == button_id:
+                task.cancel()
+                self.client.discard_ack(code)
+                del self._ack_tasks[code]
+
     async def _ack_worker(self, code, status_id, button_id, suggested_timeout_ms):
         """Wait for the ACK for code and update the row's status indicator."""
+        task = asyncio.current_task()
         timeout = max(suggested_timeout_ms / 1000 * 1.2, 3.0)
         event = await self.client.wait_for_ack(code, timeout)
 
+        # A resend or tab close may have replaced/cancelled this worker.
+        entry = self._ack_tasks.get(code)
+        if entry is None or entry[0] is not task:
+            return
+        del self._ack_tasks[code]
+
         # Tab was closed while waiting: nothing to update.
-        if code not in self._ack_tasks:
+        if not self.is_mounted:
             return
 
         try:
@@ -115,6 +124,8 @@ class Contact_chat(VerticalScroll):
             status.add_class("chat_status_ok")
             trip = (event.payload or {}).get("trip_time")
             status.tooltip = f"Delivered in {trip} ms" if trip is not None else "Delivered"
+            # Delivered: the text no longer needs to be kept for resending.
+            self._resend_texts.pop(button_id, None)
         else:
             status.update("✗")
             status.add_class("chat_status_failed")
@@ -127,10 +138,10 @@ class Contact_chat(VerticalScroll):
     async def on_mount(self):
         self.debug("Contact chat started")
 
-        # Wait until MeshCore is connected
-        self.timer = self.set_interval(
-            2.0,
-            self.subscribe
+        # Message events come from the client's single pipeline; this
+        # listener survives reconnects because client.mc is recreated there.
+        self.subscription = self.client.add_contact_message_listener(
+            self.pubkey_prefix, self.contact_handler
         )
 
         store = self.client.store
@@ -159,7 +170,7 @@ class Contact_chat(VerticalScroll):
             ts = m.get("ts")
             if ts is not None:
                 if self._last_ts is None or ts - self._last_ts >= self.TS_GAP:
-                    widgets.append(Label(self._fmt_ts(ts), classes="chat_ts"))
+                    widgets.append(Label(format_timestamp(ts), classes="chat_ts"))
                 self._last_ts = ts
             if m.get("dir") == "out":
                 widgets.append(Label(m.get("text", ""), classes="chat_own"))
@@ -239,7 +250,8 @@ class Contact_chat(VerticalScroll):
         await self.app.action_close_tab(self.parent.id)
         try:
             await self.app.query_one(MeshSidebar).render_contacts_and_repeaters()
-        except Exception:
+        except Exception as exc:
+            log_exception("Contact_chat.Contact_chat._delete_contact_flow", exc)
             pass  # sidebar not mounted; its timer will refresh anyway
 
     @on(events.Click, "#actionFavorite")
@@ -262,12 +274,7 @@ class Contact_chat(VerticalScroll):
             label = self.query_one("#chat_path", Static)
         except NoMatches:
             return
-        contact = None
-        if self.client.mc is not None:
-            try:
-                contact = self.client.mc.get_contact_by_key_prefix(self.public_key)
-            except AttributeError:
-                contact = None
+        contact = self.client.get_contact_by_key_prefix(self.public_key)
         if contact:
             label.update(f"{format_contact_path(contact)}")
         else:
@@ -279,13 +286,7 @@ class Contact_chat(VerticalScroll):
         Each hop is shown as the contact name when its hash prefix
         matches a known public key, otherwise as the raw hex hash.
         """
-        contact = None
-        if self.client.mc is not None:
-            try:
-                contact = self.client.mc.get_contact_by_key_prefix(self.public_key)
-            except AttributeError:
-                contact = None
-        contact = contact or {}
+        contact = self.client.get_contact_by_key_prefix(self.public_key) or {}
         hops = contact.get("out_path_len", -1)
         path = contact.get("out_path") or ""
         if hops <= 0 or not path:
@@ -376,56 +377,21 @@ class Contact_chat(VerticalScroll):
                 timeout=5,
             )
 
-    async def subscribe(self):
-
-        if self.client.mc is None:
-            self.debug("Waiting for MC...")
-            return
-
-        if not self.client.connected:
-            self.debug("Waiting for connection...")
-            return
-
-        if self.subscription is not None:
-            return
-
-        self.debug("Subscribing to CONTACTS_MSG_RECV")
-
-        self.subscription = self.client.mc.subscribe(
-            EventType.CONTACT_MSG_RECV,
-            self.contact_handler,
-            attribute_filters={"pubkey_prefix": self.pubkey_prefix}
-        )
-
+    async def _drain_buffered(self):
+        """Mount all pending messages for this contact in arrival order."""
         for msg in self.client.pop_contact_messages(self.pubkey_prefix):
             await self.mount_message(
                 MentionLabel(self.contact_name, f" {msg.get('text', '')}"),
                 ts=msg.get("sender_timestamp"),
             )
 
-        self.debug(f"Subscription: {self.subscription}")
-
-        if self.timer is not None:
-            self.timer.stop()
-            self.timer = None
-
-    async def contact_handler(self, event):
-        msg = event.payload
-
-        # CLI replies (txt_type=CLI_DATA) belong to the repeater console, not the chat
-        if msg.get("txt_type") == 1:
-            return
-
-        mc = self.client.mc
-        contact = mc.get_contact_by_key_prefix(msg.get("pubkey_prefix", "")) if mc else None
-
-        text = msg.get("text", "")
-        name = contact.get("adv_name") if contact else self.contact_name
+    async def contact_handler(self, msg):
+        """Client callback: one inbound message for this contact."""
         tabbed_content = self.app.query_one(TabbedContent)
 
         if tabbed_content.active != self.parent.id:
-            # Tab is hidden: leave the message in storage, it will be
-            # mounted when the tab is shown again (see on_show).
+            # Tab is hidden: leave the message in the client's buffer, it
+            # will be mounted when the tab is shown again (see on_show).
             self.unread_count += 1
             tabbed_content.get_tab(self.parent.id).label = (
                                 f"{self.contact_name}[red]({self.unread_count})[/red]"
@@ -433,12 +399,7 @@ class Contact_chat(VerticalScroll):
                                 )
         else:
             self.unread_count = 0
-            self.client.pop_contact_messages(self.pubkey_prefix)
-            self.debug(name)
-            await self.mount_message(
-                MentionLabel(name, f" {text}"),
-                ts=msg.get("sender_timestamp")
-            )
+            await self._drain_buffered()
 
     @on(Input.Submitted, "#input")
     async def send_message(self, event: Input.Submitted) -> None:
@@ -496,8 +457,9 @@ class Contact_chat(VerticalScroll):
             button.styles.display = "block"
             return
 
-        # Ids stay the same (Textual forbids changing them); just restart
-        # the worker with the fresh ACK code.
+        # Ids stay the same (Textual forbids changing them); cancel the old
+        # ACK wait and restart the worker with the fresh ACK code.
+        self._cancel_ack_for_button(button.id)
         task = asyncio.create_task(
             self._ack_worker(code, status.id, button.id, suggested_timeout)
         )
@@ -538,24 +500,19 @@ class Contact_chat(VerticalScroll):
                             f"[@click=app.close_tab('{self.parent.id}')]×[/]"
                             )
 
-        for msg in self.client.pop_contact_messages(self.pubkey_prefix):
-            await self.mount_message(
-                MentionLabel(self.contact_name, f" {msg.get('text', '')}"),
-                ts=msg.get("sender_timestamp"),
-            )
+        await self._drain_buffered()
 
     def on_unmount(self):
-        """Tab was closed: stop the subscription and timer."""
-        if self.client.mc is not None and self.subscription is not None:
-            self.client.mc.unsubscribe(self.subscription)
+        """Tab was closed: remove the client message listener."""
+        if self.subscription is not None:
+            self.client.remove_contact_message_listener(
+                self.pubkey_prefix, self.subscription
+            )
             self.subscription = None
-
-        if self.timer is not None:
-            self.timer.stop()
-            self.timer = None
 
         # Cancel pending ACK waits and drop their state in the client.
         for code, (task, _, _) in list(self._ack_tasks.items()):
             task.cancel()
             self.client.discard_ack(code)
         self._ack_tasks.clear()
+        self._resend_texts.clear()

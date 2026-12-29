@@ -2,21 +2,23 @@ import asyncio
 
 from textual import on
 from textual.app import ComposeResult
-from textual.containers import Vertical,VerticalScroll
+from textual.containers import Vertical, VerticalScroll
 from textual.css.query import NoMatches
 from textual.widget import MountError
-from textual.widgets import Button,Input,Collapsible,RichLog,Rule,Static,OptionList
+from textual.widgets import Button, Collapsible, Input, OptionList, RichLog, Static
 from textual.widgets.option_list import Option
 
 from interface_modules.widgets import SafeOptionList
-
 from storage import KIND_CHANNEL, KIND_CONTACT, channel_fingerprint
+
 
 class MeshSidebar(Vertical):
     """Left sidebar with a search field and collapsible channel/contact/repeater lists.
 
-    The lists are rendered from the client's in-memory state. Timers keep that
-    state fresh; the search field filters all three lists by name.
+    The lists are rendered from the client's in-memory state. Status
+    notifications trigger immediate refreshes on connect/disconnect, while
+    timers pick up message/advert changes; the search field filters all three
+    lists by name.
 
     Renders are diff-based: each list caches its option prompts by key and
     remembers the signature of the last render. Unchanged polls (the common
@@ -84,15 +86,30 @@ class MeshSidebar(Vertical):
             self.query_one("#favorites", Vertical).styles.display = "none"
         except NoMatches:
             pass
-        # First render shortly after start, then keep the lists fresh.
-        # Channels change often; contacts/repeaters only after adverts.
-        self.set_timer(2.0, self.render_channels)
-        self.set_timer(2.0, self.update_contacts_and_repeaters)
+        # Immediate first render, plus instant refresh on connect/disconnect.
+        self.client.add_status_listener(self._on_status)
+        self.run_worker(
+            self._refresh_from_status(), group="sidebar_status", exclusive=True
+        )
+        # Keep the lists fresh between status changes: channels/unread badges
+        # change when messages arrive, contacts/repeaters after adverts.
         self.set_interval(3.0, self.render_channels)
-        # Re-render contacts too: unread badges change when messages arrive,
-        # not just when adverts update the contact book.
         self.set_interval(3.0, self.render_contacts_and_repeaters)
         self.set_interval(30.0, self.update_contacts_and_repeaters)
+
+    def on_unmount(self) -> None:
+        self.client.remove_status_listener(self._on_status)
+
+    def _on_status(self, status, message) -> None:
+        """Radio connection changed: refresh lists immediately."""
+        if status in ("connected", "disconnected"):
+            self.run_worker(
+                self._refresh_from_status(), group="sidebar_status", exclusive=True
+            )
+
+    async def _refresh_from_status(self) -> None:
+        await self.render_channels()
+        await self.render_contacts_and_repeaters()
 
     @on(Input.Changed, "#search")
     async def on_search_changed(self, event: Input.Changed) -> None:

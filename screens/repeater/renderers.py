@@ -205,7 +205,6 @@ class SectionRenderers:
 
         client = self.repeater.client
         neighbours = data.get("neighbours") or []
-        total = data.get("neighbours_count", len(neighbours))
 
         # Sortera på SNR, högst först; saknas SNR hamnar sist
         neighbours.sort(

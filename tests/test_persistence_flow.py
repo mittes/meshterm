@@ -8,8 +8,8 @@ Covers:
   - delete WITHOUT checkbox keeps history; delete WITH checkbox wipes it
 """
 import asyncio
-import os
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -17,14 +17,14 @@ from pathlib import Path
 PROJECT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, PROJECT)
 
+from message_listener_stub import with_message_listeners
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal
 from textual.widgets import Checkbox, Label, OptionList, RichLog, TabbedContent, TabPane
 
-from screens.Channel_chat import Channel_chat
-from screens.confirm_dialog import ConfirmDialog
 from interface_modules.sidebar import MeshSidebar
-from storage import Store, KIND_CHANNEL, channel_fingerprint
+from screens.Channel_chat import Channel_chat
+from storage import KIND_CHANNEL, Store, channel_fingerprint
 
 SECRET_3 = b"\x01" * 16
 SECRET_4 = b"\x02" * 16
@@ -59,6 +59,7 @@ class FakeMC:
         return None
 
 
+@with_message_listeners
 class FakeClient:
     def __init__(self, store):
         self.mc = FakeMC()
@@ -128,7 +129,7 @@ class Host(App):
 
 def label_texts(widget) -> list[str]:
     """Plain text of every Label directly inside a messages container."""
-    return [str(l.render()) for l in widget.query(Label)]
+    return [str(lbl.render()) for lbl in widget.query(Label)]
 
 
 async def main():
@@ -227,8 +228,8 @@ async def main():
         texts = label_texts(app2.query_one("#channel_3 #messages"))
         check("history msg 1 restored", any("Hej från phase 1" in t for t in texts))
         check("history msg 2 restored", any("Svar från phase 1" in t for t in texts))
-        own = [l for l in app2.query_one("#channel_3 #messages").query(Label)
-               if "chat_own" in l.classes and "Svar från phase 1" in str(l.render())]
+        own = [lbl for lbl in app2.query_one("#channel_3 #messages").query(Label)
+               if "chat_own" in lbl.classes and "Svar från phase 1" in str(lbl.render())]
         check("own msg keeps chat_own class", len(own) == 1)
 
         # --- 6. Delete WITH checkbox wipes history + favorite ---

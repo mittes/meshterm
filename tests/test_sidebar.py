@@ -24,6 +24,7 @@ class FakeStore:
 
 class StubClient:
     def __init__(self):
+        self._status_listeners = []
         self.channels = {
             0: {"channel_name": "General", "channel_idx": 0},
             1: {"channel_name": "Local", "channel_idx": 1},
@@ -38,6 +39,15 @@ class StubClient:
         self.contacts_messages = {"aa11": ["m1", "m2", "m3"]}
         self.store = None
         self.on_status = None
+
+    def add_status_listener(self, callback):
+        if callback not in self._status_listeners:
+            self._status_listeners.append(callback)
+        return callback
+
+    def remove_status_listener(self, callback):
+        if callback in self._status_listeners:
+            self._status_listeners.remove(callback)
 
     async def load_contacts(self):
         pass
@@ -110,7 +120,8 @@ async def main():
         channels = options(app, "channel-list")
         contacts = options(app, "contact-list")
         repeaters = options(app, "repeater-list")
-        print("after filter 'ali' -> channels:", len(channels), "contacts:", len(contacts), "repeaters:", len(repeaters))
+        print("after filter 'ali' -> channels:", len(channels),
+              "contacts:", len(contacts), "repeaters:", len(repeaters))
         assert len(channels) == 0 and len(contacts) == 1 and len(repeaters) == 0
         assert app.query_one("#contacts-collapse", Collapsible).collapsed is False
         assert app.query_one("#repeaters-collapse", Collapsible).collapsed is False

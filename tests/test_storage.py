@@ -1,8 +1,10 @@
-import json, os, sys, tempfile
+import os
+import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from storage import Store, channel_fingerprint, load_config, MAX_HISTORY
+from storage import MAX_HISTORY, Store, channel_fingerprint, load_config
 
 ok = 0
 def check(name, cond):

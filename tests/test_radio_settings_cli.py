@@ -18,7 +18,7 @@ from textual.coordinate import Coordinate
 from textual.widgets import DataTable, RichLog
 from textual.widgets._data_table import CellKey
 
-from screens.repeater import Repeater, RepeaterDashboard, RADIO_CLI_COMMANDS
+from screens.repeater import RADIO_CLI_COMMANDS, Repeater, RepeaterDashboard
 
 PK = "cc" * 32
 

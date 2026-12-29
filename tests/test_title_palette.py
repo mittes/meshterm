@@ -1,9 +1,13 @@
-import asyncio, os, sys
+import asyncio
+import os
+import sys
+
 PROJ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, PROJ)
 
 from textual.app import App, ComposeResult
 from textual.command import CommandPalette
+
 from interface import MeshHeader
 
 

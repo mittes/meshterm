@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import asyncio
+
 from textual_serve.server import Server
 
 # Skapa och sätt en event-loop manuellt för Python 3.14

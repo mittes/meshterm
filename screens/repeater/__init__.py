@@ -6,6 +6,7 @@ trace, dashboard). The public API is re-exported here so existing
 ``from screens.repeater import ...`` imports keep working unchanged.
 """
 
+from .console import ConsoleInput
 from .constants import (
     LEFT_SECTIONS,
     PERM_ROLES,
@@ -13,10 +14,9 @@ from .constants import (
     QUICK_ROWS_PER_ROW,
     RADIO_CLI_COMMANDS,
     RIGHT_SECTIONS,
-    SECTIONS,
     SECTION_TITLES,
+    SECTIONS,
 )
-from .console import ConsoleInput
 from .dashboard import RepeaterDashboard
 from .formatting import _fmt_reading, _fmt_timeago, _fmt_value
 from .login import Repeater, RepeaterLogin

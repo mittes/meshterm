@@ -4,6 +4,8 @@ import logging
 from meshcore import EventType
 from meshcore.packets import AdvType
 
+from meshcore_client.errors import log_exception
+
 logger = logging.getLogger("meshterm")
 
 
@@ -105,7 +107,8 @@ class RepeaterMixin:
 
             logger.info("login: success, payload=%s", event.payload)
             return True, dict(event.payload or {})
-        except Exception:
+        except Exception as exc:
+            log_exception("repeater.RepeaterMixin.on_binary", exc)
             logger.exception("login: unexpected error")
             return False, None
         finally:
@@ -121,7 +124,8 @@ class RepeaterMixin:
 
         try:
             await self.mc.commands.send_logout(public_key)
-        except Exception:
+        except Exception as exc:
+            log_exception("repeater.RepeaterMixin.logout_repeater", exc)
             pass
 
     async def repeater_status(self, public_key):
@@ -130,7 +134,8 @@ class RepeaterMixin:
             return None
         try:
             return await self.mc.commands.req_status_sync(public_key)
-        except Exception:
+        except Exception as exc:
+            log_exception("repeater.RepeaterMixin.repeater_status", exc)
             return None
 
     async def repeater_telemetry(self, public_key):
@@ -139,7 +144,8 @@ class RepeaterMixin:
             return None
         try:
             return await self.mc.commands.req_telemetry_sync(public_key)
-        except Exception:
+        except Exception as exc:
+            log_exception("repeater.RepeaterMixin.repeater_telemetry", exc)
             return None
 
     async def repeater_acl(self, public_key):
@@ -148,7 +154,8 @@ class RepeaterMixin:
             return None
         try:
             return await self.mc.commands.req_acl_sync(public_key)
-        except Exception:
+        except Exception as exc:
+            log_exception("repeater.RepeaterMixin.repeater_acl", exc)
             return None
 
     async def repeater_neighbours(self, public_key):
@@ -157,7 +164,8 @@ class RepeaterMixin:
             return None
         try:
             return await self.mc.commands.req_neighbours_sync(public_key)
-        except Exception:
+        except Exception as exc:
+            log_exception("repeater.RepeaterMixin.repeater_neighbours", exc)
             return None
 
     async def repeater_owner_info(self, public_key):
@@ -167,7 +175,8 @@ class RepeaterMixin:
             return None
         try:
             return await self.mc.commands.req_owner_info_sync(public_key)
-        except Exception:
+        except Exception as exc:
+            log_exception("repeater.RepeaterMixin.repeater_owner_info", exc)
             return None
 
     async def repeater_cli(self, public_key, command, timeout=30):
@@ -222,7 +231,8 @@ class RepeaterMixin:
                     return None
 
                 return box.get("text")
-            except Exception:
+            except Exception as exc:
+                log_exception("repeater.RepeaterMixin.on_reply", exc)
                 return None
             finally:
                 if self.mc is not None:

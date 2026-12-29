@@ -62,6 +62,9 @@ class MeshCoreClient(
         self.disconnected_event = False
 
         self.on_status = None
+        # Connection-status listeners (UI widgets that react to connect /
+        # disconnect / checking events without polling client.connected).
+        self._status_listeners = []
         self.task = None
 
         self.node_info      = {}
@@ -74,6 +77,14 @@ class MeshCoreClient(
 
         self.channels_messages = {}
         self.contacts_messages = {}
+
+        # Single inbound pipeline: the client is the only subscriber to
+        # channel/contact message events on mc (see connection.py). Capped
+        # buffers hold unread messages for hidden/closed conversations, and
+        # listeners (chat tabs) are notified after each message is buffered.
+        # key: channel_idx / pubkey_prefix -> list of async callbacks
+        self._channel_message_listeners = {}
+        self._contact_message_listeners = {}
 
         # In-memory-only repeater passwords (never written to disk),
         # key: repeater's public key -> value: password

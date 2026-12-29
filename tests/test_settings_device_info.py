@@ -7,8 +7,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 
 from textual.widgets import DataTable
 
-from meshcore_client import MeshCoreClient
 from interface import MeshTerm
+from meshcore_client import MeshCoreClient
 
 
 async def main():

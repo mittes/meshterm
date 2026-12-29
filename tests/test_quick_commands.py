@@ -19,9 +19,9 @@ PROJECT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, PROJECT)
 
 from textual.app import App, ComposeResult
-from textual.widgets import RichLog, Button
+from textual.widgets import Button, RichLog
 
-from screens.repeater import Repeater, RepeaterDashboard, QUICK_COMMANDS, QUICK_ROWS_PER_ROW
+from screens.repeater import QUICK_COMMANDS, QUICK_ROWS_PER_ROW, Repeater, RepeaterDashboard
 
 PK = "cc" * 32
 

@@ -16,6 +16,7 @@ import sys
 PROJECT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, PROJECT)
 
+from message_listener_stub import with_message_listeners
 from textual import events
 from textual.app import App, ComposeResult
 from textual.widgets import Input, Label, RichLog, TabbedContent, TabPane
@@ -55,6 +56,7 @@ class FakeMC:
         pass
 
 
+@with_message_listeners
 class FakeClient:
     """Client stub for Contact_chat: records path operations."""
 

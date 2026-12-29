@@ -1,0 +1,40 @@
+[project]
+name = "meshterm"
+version = "0.1.0"
+description = "A terminal user interface (TUI) for MeshCore mesh radios, built with Textual"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = [
+    "textual",
+    "meshcore",
+]
+
+[project.optional-dependencies]
+serve = ["textual-serve"]
+dev = ["ruff"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+# dashboard.py has uncommitted local changes that should not be touched by
+# tooling yet; remove this exclude once those changes are committed.
+extend-exclude = ["screens/repeater/dashboard.py"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "F",   # pyflakes
+    "W",   # pycodestyle warnings
+    "I",   # isort
+    "UP",  # pyupgrade
+    "B",   # flake8-bugbear
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Standalone test scripts insert the project root into sys.path
+# before importing, so imports cannot be at the top of the file.
+"tests/*" = ["E402"]
+
+[tool.ruff.format]
+quote-style = "double"

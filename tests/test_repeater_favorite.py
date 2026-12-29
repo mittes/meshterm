@@ -15,14 +15,15 @@ from pathlib import Path
 PROJECT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, PROJECT)
 
+from message_listener_stub import with_message_listeners
 from textual import events
 from textual.app import App, ComposeResult
-from textual.widgets import RichLog, OptionList
 from textual.containers import Horizontal
+from textual.widgets import OptionList, RichLog
 
-from storage import Store, KIND_CONTACT
 from interface_modules.sidebar import MeshSidebar
 from screens.repeater import Repeater, RepeaterDashboard
+from storage import KIND_CONTACT, Store
 
 PK_A = "aa" * 32   # repeater A
 PK_B = "bb" * 32   # repeater B
@@ -35,6 +36,7 @@ class FakeMC:
         return None
 
 
+@with_message_listeners
 class FakeClient:
     def __init__(self, store):
         self.mc = FakeMC()

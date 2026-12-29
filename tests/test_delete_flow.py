@@ -6,13 +6,14 @@ import sys
 PROJECT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, PROJECT)
 
+from message_listener_stub import with_message_listeners
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal
-from textual.widgets import RichLog, OptionList, TabbedContent, TabPane
+from textual.widgets import OptionList, RichLog, TabbedContent, TabPane
 
+from interface_modules.sidebar import MeshSidebar
 from screens.Channel_chat import Channel_chat
 from screens.confirm_dialog import ConfirmDialog
-from interface_modules.sidebar import MeshSidebar
 
 
 class FakeResponse:
@@ -41,6 +42,7 @@ class FakeMC:
         return None
 
 
+@with_message_listeners
 class FakeClient:
     def __init__(self):
         self.mc = FakeMC()

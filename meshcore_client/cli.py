@@ -2,6 +2,8 @@ import asyncio
 
 from meshcore import EventType
 
+from meshcore_client.errors import log_exception
+
 
 def cli_reply_is_error(text):
     """True when a CLI reply means the command was rejected or unknown."""
@@ -47,7 +49,8 @@ async def cli_reply(mc, cmd):
         if res.type == EventType.ERROR:
             return None
         text = (res.payload or {}).get("text", "")
-    except Exception:
+    except Exception as exc:
+        log_exception("cli.cli_reply", exc)
         return None
     text = str(text).strip()
     # Companion CLI reflects a two-character 'xx|' request prefix.

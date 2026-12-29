@@ -7,8 +7,9 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 from meshcore import EventType
-from meshcore_client import MeshCoreClient
+
 from interface import MeshTerm
+from meshcore_client import MeshCoreClient
 
 
 def notif_text(app):

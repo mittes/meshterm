@@ -8,17 +8,17 @@ import urllib.request
 import serial.tools.list_ports
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
-
 from textual import on
 from textual.app import ComposeResult
+from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.css.query import NoMatches
-from textual.widgets import Label,Input,Button,Rule,Pretty,Select,Static,Checkbox,DataTable
-from textual.containers import VerticalScroll,Horizontal,Vertical
+from textual.widgets import Button, Checkbox, DataTable, Input, Label, Rule, Select, Static
 
+from meshcore_client.errors import log_exception
+from screens.ble_picker import BlePicker
 from screens.confirm_dialog import ConfirmDialog
 from screens.port_picker import PortPicker
-from screens.ble_picker import BlePicker
-from storage import channel_fingerprint, KIND_CHANNEL, KIND_CONTACT, update_config
+from storage import KIND_CHANNEL, KIND_CONTACT, channel_fingerprint, update_config
 
 PRESETS_URL = "https://api.meshcore.nz/api/v1/config"
 
@@ -41,7 +41,8 @@ def _fetch_presets() -> list[dict]:
             }
             for e in entries
         ]
-    except Exception:
+    except Exception as exc:
+        log_exception("Settings._fetch_presets", exc)
         return []
 
 def _port_options() -> list[str]:
@@ -53,7 +54,8 @@ def _port_options() -> list[str]:
             if device.startswith("/dev/ttyS"):
                 continue
             ports.append(device)
-    except Exception:
+    except Exception as exc:
+        log_exception("Settings._port_options", exc)
         pass
     return sorted(ports)
 
@@ -108,7 +110,8 @@ class Settings(VerticalScroll):
             id="tcp_fields",
         )
         yield Horizontal(
-            Input(getattr(self.client, "bt_address", "") or "", placeholder="MAC address", id="bt_address", compact=True),
+            Input(getattr(self.client, "bt_address", "") or "", placeholder="MAC address",
+                  id="bt_address", compact=True),
             Button("Scan…", id="ble_scan", compact=True),
             Input(getattr(self.client, "bt_pin", "") or "", placeholder="PIN (optional)", id="bt_pin", compact=True),
             id="ble_fields",
@@ -121,18 +124,22 @@ class Settings(VerticalScroll):
 
         yield Label("[b]Identity[/b]")
         yield Rule()
-        
+
         yield Label("Public Key")
         yield Horizontal(
-            Input(self.client.node_info.get("public_key"), id="par_pubkey", classes="fullWidth", compact=True, disabled=True),
+            Input(self.client.node_info.get("public_key"), id="par_pubkey", classes="fullWidth",
+                  compact=True, disabled=True),
             Button("Copy", id="copy_pubkey", compact=True),
         )
         yield Label("Set Private Key")
         yield Input(placeholder="128-character hex private key", id="par_private", classes="fullWidth", compact=True)
         yield Label("")
-        yield Button("Set private and reboot", id="Save_private", classes="button", compact=True, disabled=not self.client.connected)
-        yield Button("generate random private and reboot", id="generate_private", classes="button", compact=True, disabled=not self.client.connected)
-        yield Button("export private key to clipboard", id="export_private", classes="button", compact=True, disabled=not self.client.connected)
+        yield Button("Set private and reboot", id="Save_private", classes="button", compact=True,
+                     disabled=not self.client.connected)
+        yield Button("generate random private and reboot", id="generate_private", classes="button",
+                     compact=True, disabled=not self.client.connected)
+        yield Button("export private key to clipboard", id="export_private", classes="button",
+                     compact=True, disabled=not self.client.connected)
         yield Label("")
 
         # Radio Parameters and Device Info sit side by side.
@@ -166,7 +173,8 @@ class Settings(VerticalScroll):
                         Input(str(self.client.node_info.get("radio_cr")), id="par_cr", compact=True),
                         Label(""),
                         Label("Max TX Power"),
-                        Input(str(self.client.node_info.get("max_tx_power")), id="par_maxTX", compact=True, disabled=True),
+                        Input(str(self.client.node_info.get("max_tx_power")), id="par_maxTX",
+                              compact=True, disabled=True),
                         Label(""),
                         classes="parameter_column",
                     ),
@@ -211,7 +219,8 @@ class Settings(VerticalScroll):
                 Rule(),
                 DataTable(id="device_info_table",cursor_type="none"),
                 Label(""),
-                Button("Refresh", id="refresh_device_info", classes="button", compact=True, disabled=not self.client.connected),
+                Button("Refresh", id="refresh_device_info", classes="button", compact=True,
+                       disabled=not self.client.connected),
                 classes="settings_column",
                 id="device_info",
             ),
@@ -231,25 +240,21 @@ class Settings(VerticalScroll):
         self.run_worker(self._load_presets(), exclusive=True)
         self._update_device_info_table()
         self._apply_transport_visibility()
-        # Settings can be opened before the radio has connected, so don't
-        # gate this on client.connected at mount time.
-        self.run_worker(
-            self._fetch_radio_settings(), group="radio_settings", exclusive=True
-        )
+        # Settings can be opened before the radio has connected, so react to
+        # status notifications instead of gating on client.connected at mount.
+        self.client.add_status_listener(self._on_status)
+        if self.client.connected and self.client.mc is not None:
+            self._on_status("connected", "")
 
-    async def _fetch_radio_settings(self) -> None:
-        """Refresh the radio-backed fields whenever the client connects.
+    def on_unmount(self) -> None:
+        self.client.remove_status_listener(self._on_status)
 
-        This handles both opening Settings at startup (before the connection
-        loop finishes) and a radio reconnect while the tab stays open.
-        """
-        was_connected = False
-        while self.is_attached:
-            connected = bool(self.client.connected and self.client.mc is not None)
-            if connected and not was_connected:
-                await self._apply_radio_settings()
-            was_connected = connected
-            await asyncio.sleep(0.5)
+    def _on_status(self, status, message) -> None:
+        """Refresh radio-backed fields on connect or reconnect."""
+        if status == "connected" and self.is_attached:
+            self.run_worker(
+                self._apply_radio_settings(), group="radio_settings", exclusive=True
+            )
 
     async def _apply_radio_settings(self) -> None:
         """Fill path hash, region scope and position with the values the radio
@@ -257,7 +262,8 @@ class Settings(VerticalScroll):
         ('empty = keep current' semantics)."""
         try:
             vals = await self.client.get_current_settings()
-        except Exception:
+        except Exception as exc:
+            log_exception("Settings.Settings._apply_radio_settings", exc)
             return
         if not vals or not self.is_attached:
             return
@@ -266,7 +272,8 @@ class Settings(VerticalScroll):
             if "path_hash" in vals:
                 try:
                     self.query_one("#path_hash", Select).value = int(vals["path_hash"])
-                except Exception:
+                except Exception as exc:
+                    log_exception("Settings.Settings._apply_radio_settings", exc)
                     pass
 
             if vals.get("flood_scope"):
@@ -606,7 +613,13 @@ class Settings(VerticalScroll):
         ok = await self.client.set_private_key(key)
         self.query_one("#par_private", Input).value = ""
         if ok:
-            self.notify(f"[green]Key set - rebooting. Backup: {key}[/green]")
+            # Never echo the private key into a toast (visible in screenshots
+            # and over textual-serve); offer it via the clipboard instead.
+            self.app.copy_to_clipboard(key)
+            self.notify(
+                "[green]Key set - rebooting. Private key copied to clipboard "
+                "for backup[/green]"
+            )
         else:
             self.notify("[red]Failed to set key[/red]")
 
@@ -638,7 +651,6 @@ class Settings(VerticalScroll):
     @on(Button.Pressed, "#cleanup_data")
     async def cleanup_data(self) -> None:
         """Delete history/favorites for channels and contacts that no longer exist."""
-        status = self.query_one("#cleanup_status", Static)
         store = self.client.store
         if store is None:
             self.notify("[red]Ingen lagring konfigurerad.[/red]")

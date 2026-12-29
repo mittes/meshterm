@@ -4,18 +4,47 @@ from meshcore import EventType
 
 from storage import KIND_CHANNEL, KIND_CONTACT, channel_fingerprint
 
+# Upper bound on unread messages kept per conversation while its tab is
+# closed/hidden, so an abandoned conversation cannot grow without limit.
+MAX_BUFFERED_MESSAGES = 200
+
 
 class MessageMixin:
-    """Inbound message buffering and outgoing chat messages."""
+    """Inbound message buffering, dispatch and outgoing chat messages."""
+
+    def _buffer_message(self, buffers, key, msg):
+        buf = buffers.setdefault(key, [])
+        buf.append(msg)
+        if len(buf) > MAX_BUFFERED_MESSAGES:
+            del buf[:-MAX_BUFFERED_MESSAGES]
+
+    def add_channel_message_listener(self, channel_idx, callback):
+        listeners = self._channel_message_listeners.setdefault(channel_idx, [])
+        if callback not in listeners:
+            listeners.append(callback)
+        return callback
+
+    def remove_channel_message_listener(self, channel_idx, callback):
+        listeners = self._channel_message_listeners.get(channel_idx)
+        if listeners and callback in listeners:
+            listeners.remove(callback)
+
+    def add_contact_message_listener(self, pubkey_prefix, callback):
+        listeners = self._contact_message_listeners.setdefault(pubkey_prefix, [])
+        if callback not in listeners:
+            listeners.append(callback)
+        return callback
+
+    def remove_contact_message_listener(self, pubkey_prefix, callback):
+        listeners = self._contact_message_listeners.get(pubkey_prefix)
+        if listeners and callback in listeners:
+            listeners.remove(callback)
 
     async def handle_channel_message(self, event):
         msg = event.payload
         idx = msg["channel_idx"]
 
-        if idx not in self.channels_messages:
-            self.channels_messages[idx] = []
-
-        self.channels_messages[idx].append(msg)
+        self._buffer_message(self.channels_messages, idx, msg)
 
         # Persist to history (only when the channel secret is known, so we
         # can key the file by fingerprint instead of channel index).
@@ -37,6 +66,11 @@ class MessageMixin:
                         ],
                     )
 
+        # Single dispatch point: listeners are chat tabs currently interested
+        # in this channel. They mount messages from the buffer in order.
+        for callback in list(self._channel_message_listeners.get(idx, ())):
+            await callback(msg)
+
     async def handle_contact_message(self, event):
         msg = event.payload
 
@@ -47,10 +81,7 @@ class MessageMixin:
 
         prefix = msg.get("pubkey_prefix", "")
 
-        if prefix not in self.contacts_messages:
-            self.contacts_messages[prefix] = []
-
-        self.contacts_messages[prefix].append(msg)
+        self._buffer_message(self.contacts_messages, prefix, msg)
 
         if self.store is not None and self.store.history_enabled(KIND_CONTACT, prefix):
             self.store.append_history(
@@ -64,6 +95,9 @@ class MessageMixin:
                     }
                 ],
             )
+
+        for callback in list(self._contact_message_listeners.get(prefix, ())):
+            await callback(msg)
 
     def pop_channel_messages(self, idx):
         return self.channels_messages.pop(idx, [])

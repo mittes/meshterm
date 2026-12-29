@@ -13,7 +13,9 @@ sys.path.insert(0, PROJECT)
 
 from screens.repeater import RepeaterDashboard
 
-fmt = lambda secs: RepeaterDashboard._fmt_airtime(object(), secs)
+
+def fmt(secs):
+    return RepeaterDashboard._fmt_airtime(object(), secs)
 
 failures = []
 

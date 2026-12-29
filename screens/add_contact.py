@@ -1,11 +1,12 @@
-import os, hashlib
+import hashlib
+import os
+
 from textual import on
 from textual.app import ComposeResult
-from textual.containers import Vertical, Horizontal
-from textual.widgets import Static, Input, Button, Label, RadioButton, RadioSet,TabbedContent, TabPane,Select,Rule
+from textual.containers import Vertical
+from textual.widgets import Button, Input, Label, Rule, Select, Static, TabbedContent, TabPane
 
 from meshcore_client import MeshCoreClient
-
 
 contact_types = [
     ("Client", "client"),
@@ -35,28 +36,33 @@ class AddContact(Vertical):
                     yield Label("Name")
                     yield Input(placeholder="channel name", id="hashtag_name", classes="input", compact=True)
                     yield Rule()
-                    yield Button("Add", id="hashtag_submit", variant="primary", compact=True, disabled=not self.client.connected)
+                    yield Button("Add", id="hashtag_submit", variant="primary", compact=True,
+                                 disabled=not self.client.connected)
                     yield Button("Cancel", classes="cancel", compact=True)
 
                 with TabPane("Add private channel", id="add_private_channel"):
                     yield Label("Name")
                     yield Input(placeholder="channel name", id="private_name", classes="input", compact=True)
                     yield Label("Channel key")
-                    yield Input(placeholder="32-character hex public key", id="private_secret_key", classes="input", compact=True)
+                    yield Input(placeholder="32-character hex public key", id="private_secret_key",
+                                classes="input", compact=True)
                     yield Button("Generate secret", id="private_generate", variant="primary", compact=True)
                     yield Rule()
-                    yield Button("Add", id="private_submit", variant="primary", compact=True, disabled=not self.client.connected)
+                    yield Button("Add", id="private_submit", variant="primary", compact=True,
+                                 disabled=not self.client.connected)
                     yield Button("Cancel", classes="cancel", compact=True)
 
                 with TabPane("Add contact", id="pane_add_contact"):
                     yield Label("Name")
                     yield Input(placeholder="Contact name", id="contact_name", classes="input", compact=True)
                     yield Label("Public key")
-                    yield Input(placeholder="64-character hex public key", id="contact_pubkey", classes="input", compact=True)
+                    yield Input(placeholder="64-character hex public key", id="contact_pubkey",
+                                classes="input", compact=True)
                     yield Label("Type")
                     yield Select(contact_types, id="contact_type", classes="input",value="client", compact=True)
                     yield Rule()
-                    yield Button("Add", id="contact_submit", variant="primary", compact=True, disabled=not self.client.connected)
+                    yield Button("Add", id="contact_submit", variant="primary", compact=True,
+                                 disabled=not self.client.connected)
                     yield Button("Cancel", classes="cancel", compact=True)
 
             yield Static("", id="add-status")
@@ -125,7 +131,7 @@ class AddContact(Vertical):
             return
         if len(secret) != 16:
             status.update("[red]Secret key must be 32 hex long[/red]")
-            return            
+            return
 
         await self._add_channel(name, secret, status)
 

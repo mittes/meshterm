@@ -1,10 +1,11 @@
 from textual import on
 from textual.app import ComposeResult
-from textual.screen import ModalScreen
 from textual.containers import Vertical
+from textual.screen import ModalScreen
 from textual.widgets import Button, Label, OptionList, Static
 
 from ble_scan import scan_meshcore_devices
+from meshcore_client.errors import log_exception
 
 
 class BlePicker(ModalScreen[dict | None]):
@@ -36,6 +37,7 @@ class BlePicker(ModalScreen[dict | None]):
         try:
             self.devices = await scan_meshcore_devices(self.scan_timeout)
         except Exception as e:
+            log_exception("ble_picker.BlePicker._scan", e)
             self.query_one("#ble-status", Static).update(
                 f"[red]Scan failed: {e}[/red]"
             )

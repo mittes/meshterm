@@ -7,17 +7,22 @@ from interface import MeshTerm
 from meshcore_client import MeshCoreClient
 from storage import Store, load_config
 
-
 if __name__ == "__main__":
 
+    cfg = load_config()
+    store = Store(cfg["data_dir"])
+
     # MESHTERM_DEBUG=1 -> logga diagnosticer (bl.a. repeater-inloggning)
-    # till meshterm_debug.log bredvid main.py (slås på bara med env-
-    # variabeln, ingen shell-omdirigering behövs):
+    # till meshterm_debug.log i data_dir (slås på bara med env-variabeln,
+    # ingen shell-omdirigering behövs):
     #
     #   MESHTERM_DEBUG=1 python3 main.py
-    #   tail -f meshterm_debug.log
+    #   tail -f saves/meshterm_debug.log
     #
     # Filen trunkeras vid starten så den aldrig sväller okontrollerat.
+    # OBS: loggen innehåller råa radiopaket och kan alltså innehålla
+    # känslig trafik (meddelanden, nycklar) — dela den inte och rensa
+    # den när felsökningen är klar. data_dir är gitignored.
     # bleak/asyncio-loggarna filtreras bort (de är really bråkiga).
     # meshcore-loggen släpps igenom på DEBUG-nivå: varje rå ram som
     # radiot skickar loggas ("Received data: <hex>"), inklusive paket
@@ -28,10 +33,7 @@ if __name__ == "__main__":
         logging.basicConfig(
             level=logging.DEBUG,
             format="%(asctime)s %(name)s %(levelname)s: %(message)s",
-            filename=os.path.join(
-                os.path.dirname(os.path.abspath(__file__)),
-                "meshterm_debug.log",
-            ),
+            filename=os.path.join(cfg["data_dir"], "meshterm_debug.log"),
             filemode="w",
         )
         logging.getLogger("meshterm").setLevel(logging.DEBUG)
@@ -57,9 +59,6 @@ if __name__ == "__main__":
         # Tvinga meshcore-loggen på DEBUG även om biblioteket själv
         # sätter nivån (MeshCore.__init__ gör det via only_error).
         logging.getLogger("meshcore").setLevel(logging.DEBUG)
-
-    cfg = load_config()
-    store = Store(cfg["data_dir"])
 
     client = MeshCoreClient(
         port=cfg.get("port", "/dev/ttyACM0"),

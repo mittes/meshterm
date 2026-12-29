@@ -9,13 +9,15 @@ from pathlib import Path
 PROJECT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, PROJECT)
 
-from storage import Store, KIND_CHANNEL, KIND_CONTACT
-import screens.Channel_chat as ch
-import screens.Contact_chat as cc
-from screens.repeater import Repeater, RepeaterDashboard
+from message_listener_stub import with_message_listeners
 from textual import events
 from textual.app import App, ComposeResult
 from textual.widgets import Label, RichLog, TabbedContent, TabPane
+
+import screens.Channel_chat as ch
+import screens.Contact_chat as cc
+from screens.repeater import Repeater, RepeaterDashboard
+from storage import Store
 
 SECRET = b"\x11" * 16
 
@@ -46,6 +48,7 @@ class FakeMC:
         return None
 
 
+@with_message_listeners
 class FakeClient:
     def __init__(self, store):
         self.mc = FakeMC()

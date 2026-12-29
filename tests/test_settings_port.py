@@ -10,14 +10,13 @@ import sys
 PROJECT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, PROJECT)
 
-import storage
 import serial.tools.list_ports as list_ports_mod
 
+import storage
+from interface import MeshTerm
+from meshcore_client import MeshCoreClient
 from screens.port_picker import PortPicker
 from screens.Settings import Settings as SettingsScreen
-
-from meshcore_client import MeshCoreClient
-from interface import MeshTerm
 
 
 class FakePort:

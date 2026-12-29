@@ -14,11 +14,12 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 from meshcore import EventType
+from textual.widgets import Checkbox, Input, Select
+
+from interface import MeshTerm
 from meshcore_client import MeshCoreClient
 from meshcore_client.cli import run_cli
-from interface import MeshTerm
 from screens.Settings import Settings as SettingsScreen
-from textual.widgets import Checkbox, Input, Select
 
 
 class FakeRes:
@@ -171,9 +172,11 @@ async def test_screen_late_connect():
         assert settings.query_one("#region_scope", Input).value == ""
         assert settings.query_one("#path_hash", Select).value is Select.NULL
 
-        # Radio connects after Settings was already open.
+        # Radio connects after Settings was already open (status notification
+        # drives the pre-fill, not polling of client.connected).
         client.mc = object()
         client.connected = True
+        client.notify("connected", "Radio connected")
         for _ in range(150):
             await pilot.pause()
             if settings.query_one("#path_hash", Select).value == 1:

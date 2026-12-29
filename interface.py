@@ -1,22 +1,26 @@
 #screens
 from textual import events, on
+from textual.app import App, ComposeResult
+from textual.containers import Horizontal, Vertical
 from textual.css.query import NoMatches
+from textual.theme import Theme
+from textual.widgets import (
+    Button,
+    OptionList,
+    RichLog,
+    Static,
+    TabbedContent,
+    TabPane,
+)
 
+from interface_modules.sidebar import MeshSidebar
 from meshcore_client import MeshCoreClient
-
-from screens.Settings import Settings
 from screens.add_contact import AddContact
 from screens.Channel_chat import Channel_chat
 from screens.Contact_chat import Contact_chat
 from screens.repeater import Repeater
+from screens.Settings import Settings
 from screens.trace import Trace
-
-from interface_modules.sidebar import MeshSidebar
-
-from textual.app import App, ComposeResult
-from textual.theme import Theme
-from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.widgets import RichLog,Input, Button, Static, Collapsible, Label, TabbedContent, TabPane, Pretty, OptionList
 
 matrix_theme = Theme(
     name="matrix",
@@ -124,13 +128,13 @@ class MeshTerm(App):
             status.update(f"[green]⬤[/green] Radio OK {name} {battery}")
 
         elif state == "connecting":
-            status.update(f"[yellow]⬤[/yellow] Radio connecting")
+            status.update("[yellow]⬤[/yellow] Radio connecting")
 
         elif state == "checking":
-            status.update(f"[cyan]⬤[/cyan] Radio checking")
+            status.update("[cyan]⬤[/cyan] Radio checking")
 
         else:
-            status.update(f"[red]⬤[/red] Radio not connected")
+            status.update("[red]⬤[/red] Radio not connected")
 
         enabled = state in ("connected", "checking")
         for btn_id in ("#save_settings", "#Save_private", "#generate_private", "#export_private",
@@ -168,7 +172,7 @@ class MeshTerm(App):
             tabs = self.query_one(TabbedContent)
             if not tabs.query("#settings"):
                 new_pane = TabPane(
-                    f"Settings[@click=app.close_tab('settings')]×[/]",
+                    "Settings[@click=app.close_tab('settings')]×[/]",
                     Settings(self.client),
                     id="settings"
                 )
@@ -264,4 +268,5 @@ class MeshTerm(App):
     async def action_close_tab(self, pane_id: str) -> None:
         """Triggered when the user clicks the '×' in a tab label."""
         tabs = self.query_one(TabbedContent)
-        self.set_timer(0.05, lambda: tabs.remove_pane(pane_id))
+        # Defer removal until the current click/message has been processed.
+        self.call_after_refresh(tabs.remove_pane, pane_id)

@@ -2,12 +2,11 @@ import asyncio
 
 from textual import on
 from textual.app import ComposeResult
-from textual.containers import Vertical, VerticalScroll, Horizontal
-from textual.widgets import Static, Input, Button, Label, RichLog, OptionList
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.widgets import Button, Input, Label, OptionList, RichLog, Static
 from textual.widgets.option_list import Option
 
 from interface_modules.widgets import SafeOptionList
-
 from meshcore_client import MeshCoreClient
 
 

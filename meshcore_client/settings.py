@@ -1,5 +1,7 @@
 from meshcore import EventType
 
+from meshcore_client.errors import log_exception
+
 
 class SettingsMixin:
     """Radio settings, position, flood scope and private-key management."""
@@ -20,7 +22,8 @@ class SettingsMixin:
             res = await self.mc.commands.set_name(name)
             if res.type == EventType.ERROR:
                 return False
-        except Exception:
+        except Exception as exc:
+            log_exception("settings.SettingsMixin.save_radio_settings", exc)
             return False
 
         self.node_info.update({
@@ -51,7 +54,8 @@ class SettingsMixin:
         # Path hash size comes from the device query payload.
         try:
             out["path_hash"] = await self.mc.commands.get_path_hash_mode()
-        except Exception:
+        except Exception as exc:
+            log_exception("settings.SettingsMixin.get_current_settings", exc)
             pass
 
         # Default flood scope: an empty payload means no scope is set.
@@ -61,7 +65,8 @@ class SettingsMixin:
                 scope = (res.payload or {}).get("scope_name") or ""
                 if scope:
                     out["flood_scope"] = scope
-        except Exception:
+        except Exception as exc:
+            log_exception("settings.SettingsMixin.get_current_settings", exc)
             pass
 
         # The rest are firmware CLI 'get' commands replying '> value'.
@@ -90,7 +95,8 @@ class SettingsMixin:
             res = await self.mc.commands.set_coords(lat, lon)
             if res.type == EventType.ERROR:
                 return False
-        except Exception:
+        except Exception as exc:
+            log_exception("settings.SettingsMixin.set_position", exc)
             return False
         return True
 
@@ -106,7 +112,8 @@ class SettingsMixin:
             res = await self.mc.commands.set_advert_loc_policy(1 if share else 0)
             if res.type == EventType.ERROR:
                 return False
-        except Exception:
+        except Exception as exc:
+            log_exception("settings.SettingsMixin.set_advert_location", exc)
             return False
         return True
 
@@ -118,7 +125,8 @@ class SettingsMixin:
             res = await self.mc.commands.set_path_hash_mode(mode)
             if res.type == EventType.ERROR:
                 return False
-        except Exception:
+        except Exception as exc:
+            log_exception("settings.SettingsMixin.set_path_hash_mode", exc)
             return False
         return True
 
@@ -131,14 +139,15 @@ class SettingsMixin:
         """
         if self.mc is None or not self.connected:
             return False
-        contact = self.mc.get_contact_by_key_prefix(public_key)
+        contact = self.get_contact_by_key_prefix(public_key)
         if not contact:
             return False
         if len(contact.get("public_key", "")) < 64:
             return False
         try:
             mode = await self.mc.commands.get_path_hash_mode()
-        except Exception:
+        except Exception as exc:
+            log_exception("settings.SettingsMixin.set_contact_direct", exc)
             mode = 0
         try:
             res = await self.mc.commands.update_contact(
@@ -146,7 +155,8 @@ class SettingsMixin:
             )
             if res.type == EventType.ERROR:
                 return False
-        except Exception:
+        except Exception as exc:
+            log_exception("settings.SettingsMixin.set_contact_direct", exc)
             return False
         await self.load_contacts()
         return True
@@ -165,7 +175,7 @@ class SettingsMixin:
             if len(key) < 32:
                 # reset_path needs the full 32-byte key; resolve it via
                 # the contact book when the caller only has a prefix.
-                contact = self.mc.get_contact_by_key_prefix(public_key)
+                contact = self.get_contact_by_key_prefix(public_key)
                 if contact:
                     key = bytes.fromhex(contact.get("public_key", ""))
             if len(key) < 32:
@@ -173,7 +183,8 @@ class SettingsMixin:
             res = await self.mc.commands.reset_path(key)
             if res.type == EventType.ERROR:
                 return False
-        except Exception:
+        except Exception as exc:
+            log_exception("settings.SettingsMixin.reset_contact_path", exc)
             return False
         return True
 
@@ -190,7 +201,7 @@ class SettingsMixin:
             return False
 
         # update_contact writes the device's full contact record.
-        contact = self.mc.get_contact_by_key_prefix(public_key)
+        contact = self.get_contact_by_key_prefix(public_key)
         if not contact:
             return False
         if len(contact.get("public_key", "")) < 64:
@@ -203,7 +214,8 @@ class SettingsMixin:
         # The firmware stores one path hash per hop, mode + 1 bytes each.
         try:
             mode = await self.mc.commands.get_path_hash_mode()
-        except Exception:
+        except Exception as exc:
+            log_exception("settings.SettingsMixin.set_contact_path", exc)
             mode = 0
         size = 2 * (mode + 1)  # hex chars per hop
 
@@ -212,7 +224,7 @@ class SettingsMixin:
             if len(hop) == size and all(c in "0123456789abcdefABCDEF" for c in hop):
                 raw += hop.lower()
                 continue
-            other = self.mc.get_contact_by_name(hop)
+            other = self.get_contact_by_name(hop)
             if not other:
                 return False  # unknown hop name
             pubkey = other.get("public_key", "")
@@ -224,7 +236,8 @@ class SettingsMixin:
             res = await self.mc.commands.change_contact_path(contact, raw, path_hash_mode=mode)
             if res.type == EventType.ERROR:
                 return False
-        except Exception:
+        except Exception as exc:
+            log_exception("settings.SettingsMixin.set_contact_path", exc)
             return False
 
         await self.load_contacts()
@@ -238,7 +251,8 @@ class SettingsMixin:
             res = await self.mc.commands.set_default_flood_scope(scope or None)
             if res.type == EventType.ERROR:
                 return False
-        except Exception:
+        except Exception as exc:
+            log_exception("settings.SettingsMixin.set_default_flood_scope", exc)
             return False
         return True
 
@@ -256,13 +270,15 @@ class SettingsMixin:
             res = await self.mc.commands.import_private_key(key)
             if res.type == EventType.ERROR:
                 return False
-        except Exception:
+        except Exception as exc:
+            log_exception("settings.SettingsMixin.set_private_key", exc)
             return False
 
         try:
             # Fire-and-forget: the device may stop responding right after reboot
             await self.mc.commands.reboot()
-        except Exception:
+        except Exception as exc:
+            log_exception("settings.SettingsMixin.set_private_key", exc)
             pass
 
         return True
@@ -278,7 +294,8 @@ class SettingsMixin:
             res = await self.mc.commands.export_private_key()
             if res.type == EventType.PRIVATE_KEY:
                 return res.payload["private_key"].hex()
-        except Exception:
+        except Exception as exc:
+            log_exception("settings.SettingsMixin.export_private_key", exc)
             pass
 
         return None

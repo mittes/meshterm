@@ -79,7 +79,7 @@ class FullWidthDataTable(DataTable):
         else:
             weights = [1 / len(flex_cols)] * len(flex_cols)
 
-        for col, weight in zip(flex_cols, weights):
+        for col, weight in zip(flex_cols, weights, strict=True):
             col.auto_width = False
             col.width = max(1, int(remaining_width * weight))
 

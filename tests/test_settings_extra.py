@@ -6,10 +6,11 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from meshcore_client import MeshCoreClient
+from textual.widgets import Checkbox, Input, Select
+
 from interface import MeshTerm
+from meshcore_client import MeshCoreClient
 from screens.Settings import Settings as SettingsScreen
-from textual.widgets import Input, Select, Checkbox
 
 
 def install_recorders(client, calls):

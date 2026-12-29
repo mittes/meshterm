@@ -8,10 +8,12 @@ sys.path.insert(0, PROJECT)
 
 from meshcore import EventType
 from meshcore.events import Event
-from meshcore_client import MeshCoreClient
-import screens.Contact_chat as cc
+from message_listener_stub import with_message_listeners
 from textual.app import App, ComposeResult
 from textual.widgets import Button, Input, Label, RichLog, TabbedContent, TabPane
+
+import screens.Contact_chat as cc
+from meshcore_client import MeshCoreClient
 
 KEY = "aa" * 32
 ok = True
@@ -121,6 +123,7 @@ print("PART_A_" + ("OK" if ok else "FAILED"))
 # ---------------------------------------------------------------- Part B
 # UI-flöden: Contact_chat ACK-rader.
 
+@with_message_listeners
 class FakeAckClient:
     def __init__(self):
         self.store = None
@@ -257,7 +260,7 @@ async def test_ui():
         for _ in range(5):
             await pilot.pause()
         labels = chat.query(".chat_own")
-        texts = [ltext(l) for l in labels]
+        texts = [ltext(lbl) for lbl in labels]
         check("ui: send failure shows ⊘", any("⊘" in t for t in texts))
 
         # 6. Ingen kod -> plain label
@@ -267,7 +270,7 @@ async def test_ui():
         for _ in range(5):
             await pilot.pause()
         labels = chat.query(".chat_own")
-        texts = [ltext(l) for l in labels]
+        texts = [ltext(lbl) for lbl in labels]
         check("ui: no-code plain label", "nocode" in texts)
 
         # 7. Stäng flik -> tasks avvikta och state släppt
