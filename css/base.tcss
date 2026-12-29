@@ -80,7 +80,7 @@ PathDialog {
 }
 
 #path-dialog {
-    width: 60;
+    width: 78;
     height: auto;
     padding: 1 2;
     border: thick $accent 50%;
