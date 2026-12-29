@@ -33,7 +33,9 @@ if __name__ == "__main__":
         logging.basicConfig(
             level=logging.DEBUG,
             format="%(asctime)s %(name)s %(levelname)s: %(message)s",
-            filename=os.path.join(cfg["data_dir"], "meshterm_debug.log"),
+            # expanduser() så att "~/.local/share/meshterm" (default i
+            # load_config) fungerar här med — Store expanderar redan ~.
+            filename=os.path.join(os.path.expanduser(cfg["data_dir"]), "meshterm_debug.log"),
             filemode="w",
         )
         logging.getLogger("meshterm").setLevel(logging.DEBUG)
