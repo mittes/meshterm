@@ -1,3 +1,4 @@
+import asyncio
 import time
 
 from meshcore import EventType
@@ -56,7 +57,10 @@ class MessageMixin:
             if secret:
                 fp = channel_fingerprint(secret)
                 if self.store.history_enabled(KIND_CHANNEL, fp):
-                    self.store.append_history(
+                    # Buffer in memory here (cheap); the debounced disk
+                    # write runs in a worker thread so fsync can't stutter
+                    # the event loop on every incoming message.
+                    if self.store.buffer_history(
                         KIND_CHANNEL,
                         fp,
                         [
@@ -66,7 +70,8 @@ class MessageMixin:
                                 "text": msg.get("text", ""),
                             }
                         ],
-                    )
+                    ):
+                        await asyncio.to_thread(self.store.flush_history)
 
         # Single dispatch point: listeners are chat tabs currently interested
         # in this channel. They mount messages from the buffer in order.
@@ -92,7 +97,7 @@ class MessageMixin:
         self._buffer_message(self.contacts_messages, prefix, msg)
 
         if self.store is not None and self.store.history_enabled(KIND_CONTACT, prefix):
-            self.store.append_history(
+            if self.store.buffer_history(
                 KIND_CONTACT,
                 prefix,
                 [
@@ -102,7 +107,8 @@ class MessageMixin:
                         "text": msg.get("text", ""),
                     }
                 ],
-            )
+            ):
+                await asyncio.to_thread(self.store.flush_history)
 
         for callback in list(self._contact_message_listeners.get(prefix, ())):
             try:
@@ -154,7 +160,7 @@ class MessageMixin:
             if secret:
                 fp = channel_fingerprint(secret)
                 if self.store.history_enabled(KIND_CHANNEL, fp):
-                    self.store.append_history(
+                    if self.store.buffer_history(
                         KIND_CHANNEL,
                         fp,
                         [
@@ -164,7 +170,8 @@ class MessageMixin:
                                 "text": message,
                             }
                         ],
-                    )
+                    ):
+                        await asyncio.to_thread(self.store.flush_history)
         return self._echo_msg_hash(ts, message)
 
     async def send_message_contact(self,public_key,message):
@@ -195,7 +202,7 @@ class MessageMixin:
         if self.store is not None:
             prefix = contact_history_prefix(public_key)
             if self.store.history_enabled(KIND_CONTACT, prefix):
-                self.store.append_history(
+                if self.store.buffer_history(
                     KIND_CONTACT,
                     prefix,
                     [
@@ -205,5 +212,6 @@ class MessageMixin:
                             "text": message,
                         }
                     ],
-                )
+                ):
+                    await asyncio.to_thread(self.store.flush_history)
         return (True, expected_ack, suggested_timeout)

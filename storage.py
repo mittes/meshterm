@@ -15,6 +15,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -202,6 +203,10 @@ class Store:
         self._settings = _read_json(self._settings_path, {})
         # Buffered history entries: (kind, key) -> entries not yet on disk.
         self._pending: dict[tuple[str, str], list[dict]] = {}
+        # Serializes flush_history() so disk writes from background threads
+        # (asyncio.to_thread) can't interleave read-modify-write cycles and
+        # lose each other's entries.
+        self._flush_lock = threading.Lock()
 
     def _save(self, path: Path, data) -> None:
         try:
@@ -262,31 +267,44 @@ class Store:
                     messages.append(entry)
         return messages
 
+    def buffer_history(self, kind: str, key: str, entries: list[dict]) -> bool:
+        """Buffer entries in memory; returns True if they hit the flush threshold.
+
+        Lets async callers keep the cheap in-memory step on the event loop
+        and offload only the debounced disk write (via flush_history) to a
+        worker thread.
+        """
+        self._pending.setdefault((kind, key), []).extend(entries)
+        return sum(len(buf) for buf in self._pending.values()) >= FLUSH_THRESHOLD
+
     def append_history(self, kind: str, key: str, entries: list[dict]) -> list[dict]:
-        """Buffer entries for later write; returns the merged conversation.
+        """Buffer entries and flush if needed; returns the merged conversation.
 
         Writes are debounced: nothing hits the disk until FLUSH_THRESHOLD
         messages are buffered or flush_history() is called (e.g. on exit).
         """
-        self._pending.setdefault((kind, key), []).extend(entries)
-        if sum(len(buf) for buf in self._pending.values()) >= FLUSH_THRESHOLD:
+        if self.buffer_history(kind, key, entries):
             self.flush_history()
         return self.load_history(kind, key)
 
     def flush_history(self) -> None:
         """Write all buffered history entries to disk."""
-        pending, self._pending = self._pending, {}
-        for (kind, key), entries in pending.items():
-            messages = self._read_history_file(kind, key)
-            seen = {(m.get("ts"), m.get("dir"), m.get("text")) for m in messages}
-            for entry in entries:
-                sig = (entry.get("ts"), entry.get("dir"), entry.get("text"))
-                if sig in seen:
-                    continue
-                seen.add(sig)
-                messages.append(entry)
-            messages = messages[-MAX_HISTORY:]
-            self._save(self._history_path(kind, key), {"messages": messages})
+        # Hold the lock across the whole read-modify-write so concurrent
+        # flushes (e.g. from to_thread workers) serialize; a flush that
+        # starts later picks up whatever was buffered meanwhile.
+        with self._flush_lock:
+            pending, self._pending = self._pending, {}
+            for (kind, key), entries in pending.items():
+                messages = self._read_history_file(kind, key)
+                seen = {(m.get("ts"), m.get("dir"), m.get("text")) for m in messages}
+                for entry in entries:
+                    sig = (entry.get("ts"), entry.get("dir"), entry.get("text"))
+                    if sig in seen:
+                        continue
+                    seen.add(sig)
+                    messages.append(entry)
+                messages = messages[-MAX_HISTORY:]
+                self._save(self._history_path(kind, key), {"messages": messages})
 
     def history_keys(self) -> dict[str, set[str]]:
         """Map kind -> set of keys that have a history file on disk."""
