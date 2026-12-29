@@ -200,7 +200,7 @@ class Trace(Vertical):
         results.write(f"  → us  [dim]{snr_txt}[/dim]")
 
     def _name_for_hash(self, hop_hash: str) -> str:
-        """Map a 1-byte path hash (pubkey prefix) to a known contact name."""
+        """Map a path hash (pubkey prefix) to a known contact name."""
         for pubkey in self.client.contacts:
             if pubkey.lower().startswith(hop_hash.lower()):
                 return self._contact_name(pubkey)

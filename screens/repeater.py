@@ -640,9 +640,41 @@ class RepeaterDashboard(VerticalScroll):
     _trace_min_timeout_s = 15.0
     _trace_grace_s = 10.0
 
+    def _trace_pubkeys(self):
+        """Public keys for the full trace route: forward hops → repeater →
+        return hops.
+
+        Built from the repeater's stored contact path (the hops configured
+        via the path dialog), e.g. a stored path "b, c" traces as
+        us → b → c → repeater → c → b → us. Repeaters without a stored
+        path (direct or flood) are traced directly.
+        """
+        client = self.repeater.client
+        contact = None
+        if client.mc is not None:
+            contact = client.mc.get_contact_by_key_prefix(self.repeater.public_key)
+        if contact is None:
+            contact = self.repeater.contact
+        contact = contact or {}
+        hops = contact.get("out_path_len", -1)
+        path = contact.get("out_path") or ""
+        if hops <= 0 or not path:
+            return [self.repeater.public_key]
+        # Each hop is path-hash-mode + 1 bytes = 2*(mode+1) hex chars.
+        size = 2 * (max(contact.get("out_path_hash_mode", 0), 0) + 1)
+        stored = [path[i : i + size] for i in range(0, min(len(path), hops * size), size)]
+        stored = [h for h in stored if h]
+        return stored + [self.repeater.public_key] + stored[::-1]
+
     @on(events.Click, "#rep_trace")
     async def start_trace(self) -> None:
-        """Send a trace route through this repeater and toast the result."""
+        """Send a trace route through this repeater and toast the result.
+
+        The route follows the repeater's stored contact path (the hops
+        configured via the path dialog), forward and back, so the trace
+        tests the actual path to the repeater instead of a single direct
+        hop.
+        """
         client = self.repeater.client
 
         # One trace at a time; ignore clicks while it is in flight.
@@ -658,7 +690,7 @@ class RepeaterDashboard(VerticalScroll):
             return
 
         ok, tag, suggested_timeout = await client.send_trace(
-            [self.repeater.public_key]
+            self._trace_pubkeys()
         )
         if not ok:
             self.app.notify(
@@ -751,7 +783,7 @@ class RepeaterDashboard(VerticalScroll):
         return "\n".join(lines)
 
     def _name_for_hash(self, hop_hash: str) -> str:
-        """Map a 1-byte path hash (pubkey prefix) to a known contact name."""
+        """Map a path hash (pubkey prefix) to a known contact name."""
         contacts = self.repeater.client.contacts
         for pubkey in contacts:
             if pubkey.lower().startswith(hop_hash.lower()):

@@ -89,6 +89,26 @@ async def test_client_unit():
     c4.connected = False
     check("client: disconnected fails", await c4.send_trace([KEY_A]) == (False, None, 0))
 
+    # Hashstorlek följer path-hash-läget (mode + 1 byte, snap till 1/2/4/8)
+    c6 = make_client([FakeEvent(EventType.OK, {})])
+    c6.node_hashSize = 1  # mode 1 -> 2 bytes per hop
+    await c6.send_trace([KEY_A, KEY_B])
+    _, sent_path6 = c6.mc.commands.sent[0]
+    check("client: mode 1 -> 2-byte hops", sent_path6 == "aabb,99ee")
+
+    c7 = make_client([FakeEvent(EventType.OK, {})])
+    c7.node_hashSize = 2  # mode 2 -> 3 bytes, men 3 saknas i flaggorna -> 2
+    await c7.send_trace([KEY_A])
+    _, sent_path7 = c7.mc.commands.sent[0]
+    check("client: mode 2 snaps to 2-byte hops", sent_path7 == "aabb")
+
+    c8 = make_client([FakeEvent(EventType.OK, {})])
+    # node_hashSize är {} innan connect (init) -> fallback mode 0 -> 1 byte
+    c8.node_hashSize = {}
+    await c8.send_trace([KEY_A])
+    _, sent_path8 = c8.mc.commands.sent[0]
+    check("client: dict node_hashSize falls back to 1 byte", sent_path8 == "aa")
+
     # TRACE_DATA dispatch till listeners
     c5 = make_client([])
     seen = []
