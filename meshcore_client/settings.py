@@ -122,6 +122,35 @@ class SettingsMixin:
             return False
         return True
 
+    async def set_contact_direct(self, public_key):
+        """Sets the contact's routing path to direct (0 hops, CMD 0x09).
+
+        Direct means the radio sends to the contact without going
+        through any repeater — the opposite of flood, where every
+        node repeats the message.
+        """
+        if self.mc is None or not self.connected:
+            return False
+        contact = self.mc.get_contact_by_key_prefix(public_key)
+        if not contact:
+            return False
+        if len(contact.get("public_key", "")) < 64:
+            return False
+        try:
+            mode = await self.mc.commands.get_path_hash_mode()
+        except Exception:
+            mode = 0
+        try:
+            res = await self.mc.commands.update_contact(
+                contact, path="", path_hash_mode=mode
+            )
+            if res.type == EventType.ERROR:
+                return False
+        except Exception:
+            return False
+        await self.load_contacts()
+        return True
+
     async def reset_contact_path(self, public_key):
         """Clears a contact's saved routing path on the device (CMD 0x0d).
 

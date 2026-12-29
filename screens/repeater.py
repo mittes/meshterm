@@ -323,6 +323,9 @@ class RepeaterLogin(Container):
             return
 
         action, value = choice
+        if action == "direct":
+            await self._reset_to_direct()
+            return
         if action == "flood" or not value:
             await self._reset_to_flood()
             return
@@ -340,6 +343,21 @@ class RepeaterLogin(Container):
             self.app.notify(
                 "The path could not be saved.",
                 title="Path failed",
+                timeout=5,
+            )
+
+    async def _reset_to_direct(self):
+        ok = await self.repeater.client.set_contact_direct(self.repeater.public_key)
+        if ok:
+            self._refresh_path()
+            self.app.notify(
+                "Routing path reset — direct",
+                timeout=3,
+            )
+        else:
+            self.app.notify(
+                "The path could not be reset.",
+                title="Reset failed",
                 timeout=5,
             )
 

@@ -4,8 +4,9 @@ Covers:
   - Contact_chat: #chat_path opens the PathDialog prefilled with the
     saved path (hops named where the contact book knows the hash);
     Save stores the typed path via set_contact_path, "Reset to flood"
-    and empty save clear it via reset_contact_path, Cancel/escape does
-    nothing, a failed save shows an error toast.
+    and empty save clear it via reset_contact_path, "Reset to direct"
+    sets a 0-hop path, Cancel/escape does nothing, a failed save shows
+    an error toast.
 """
 
 import asyncio
@@ -65,6 +66,7 @@ class FakeClient:
         self.remembered_passwords = {}
         self.saved = []  # (public_key, path) passed to set_contact_path
         self.reset_calls = 0
+        self.direct_calls = 0
         self.save_ok = True
 
     async def set_contact_path(self, public_key, path):
@@ -80,6 +82,12 @@ class FakeClient:
     async def reset_contact_path(self, public_key):
         self.reset_calls += 1
         self.mc.contacts[public_key]["out_path_len"] = -1
+        return True
+
+    async def set_contact_direct(self, public_key):
+        self.direct_calls += 1
+        self.mc.contacts[public_key]["out_path_len"] = 0
+        self.mc.contacts[public_key]["out_path"] = ""
         return True
 
     def pop_contact_messages(self, prefix):
@@ -169,6 +177,14 @@ async def check_ui(failures, check):
     client = await run_case(flood)
     check("reset-to-flood button resets",
           client.reset_calls == 1 and client.saved == [])
+
+    # "Reset to direct" button sets the path to 0 hops.
+    async def direct(app, client, pilot):
+        app.screen.query_one("#path-direct").press()
+
+    client = await run_case(direct)
+    check("reset-to-direct button sets direct",
+          client.direct_calls == 1 and client.saved == [] and client.reset_calls == 0)
 
     # Escape cancels like the Cancel button.
     async def escape(app, client, pilot):

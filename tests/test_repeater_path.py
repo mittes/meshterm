@@ -4,7 +4,8 @@ Covers:
   - set_contact_path: contact-book names resolved and cut to the
     device's path-hash size, raw hex passed through, failure cases
   - RepeaterLogin: #login_path opens the dialog; Save stores the
-    typed path, "Reset to flood" clears it, Cancel/escape does nothing
+    typed path, "Reset to flood"/"Reset to direct" set flood/direct,
+    Cancel/escape does nothing
 """
 
 import asyncio
@@ -47,6 +48,11 @@ class FakeCommands:
         return self.mode
 
     async def change_contact_path(self, contact, path, path_hash_mode=None):
+        self.calls.append((contact, path))
+        self.modes.append(path_hash_mode)
+        return FakeResult(EventType.ERROR if self.error else EventType.OK)
+
+    async def update_contact(self, contact, path=None, path_hash_mode=None, **kwargs):
         self.calls.append((contact, path))
         self.modes.append(path_hash_mode)
         return FakeResult(EventType.ERROR if self.error else EventType.OK)
@@ -140,6 +146,23 @@ async def check_client(failures, check):
     ok = await client.set_contact_path(PK, "Home")
     check("mode query failure falls back to mode 0", ok and cmds.calls[0][1] == "11")
 
+    # set_contact_direct writes an empty path (0 hops) at the device mode.
+    cmds = FakeCommands(mode=1)
+    client = TestClient(FakeMC(cmds, contacts))
+    ok = await client.set_contact_direct(PK)
+    check(
+        "direct writes empty path with device mode",
+        ok and cmds.calls == [(contacts[PK], "")] and cmds.modes == [1],
+    )
+    check("direct reloads contacts after write", client.reloads == 1)
+
+    cmds = FakeCommands(mode=0, error=True)
+    client = TestClient(FakeMC(cmds, contacts))
+    check("direct device error fails", not await client.set_contact_direct(PK))
+
+    client = TestClient(FakeMC(FakeCommands(), {}))
+    check("direct unknown target fails", not await client.set_contact_direct(PK))
+
 
 class FakeRepeaterClient:
     """Client stub for Repeater: records path operations."""
@@ -151,6 +174,7 @@ class FakeRepeaterClient:
         self.remembered_passwords = {}
         self.saved = []  # (public_key, path) passed to set_contact_path
         self.reset_calls = 0
+        self.direct_calls = 0
         self.save_ok = True
 
     async def set_contact_path(self, public_key, path):
@@ -159,6 +183,10 @@ class FakeRepeaterClient:
 
     async def reset_contact_path(self, public_key):
         self.reset_calls += 1
+        return True
+
+    async def set_contact_direct(self, public_key):
+        self.direct_calls += 1
         return True
 
 
@@ -228,6 +256,14 @@ async def check_ui(failures, check):
     client = await run_case(flood)
     check("reset-to-flood button resets",
           client.reset_calls == 1 and client.saved == [])
+
+    # "Reset to direct" button sets the path to 0 hops.
+    async def direct(app, client, pilot):
+        app.screen.query_one("#path-direct").press()
+
+    client = await run_case(direct)
+    check("reset-to-direct button sets direct",
+          client.direct_calls == 1 and client.saved == [] and client.reset_calls == 0)
 
     # Escape cancels like the Cancel button.
     async def escape(app, client, pilot):

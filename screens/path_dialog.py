@@ -9,9 +9,10 @@ class PathDialog(ModalScreen):
     """Modal for editing a contact's routing path by hand.
 
     Resolves to one of:
-      ``("save", text)``  — Save pressed; ``text`` is the raw input
-      ``("flood", None)`` — clear the saved path (flood again)
-      ``None``            — dismissed via Cancel or escape
+      ``("save", text)``   — Save pressed; ``text`` is the raw input
+      ``("flood", None)``  — clear the saved path (flood again)
+      ``("direct", None)`` — set the path to direct (0 hops)
+      ``None``             — dismissed via Cancel or escape
     """
 
     BINDINGS = [("escape", "cancel", "Cancel")]
@@ -32,6 +33,7 @@ class PathDialog(ModalScreen):
             with Horizontal(id="path-dialog-buttons"):
                 yield Button("Save path", id="path-save", variant="primary", compact=True)
                 yield Button("Reset to flood", id="path-flood", compact=True)
+                yield Button("Reset to direct", id="path-direct", compact=True)
                 yield Button("Cancel", id="path-cancel", compact=True)
 
     @on(Input.Submitted, "#path-input")
@@ -48,6 +50,10 @@ class PathDialog(ModalScreen):
     @on(Button.Pressed, "#path-flood")
     def on_flood(self) -> None:
         self.dismiss(("flood", None))
+
+    @on(Button.Pressed, "#path-direct")
+    def on_direct(self) -> None:
+        self.dismiss(("direct", None))
 
     @on(Button.Pressed, "#path-cancel")
     def on_cancel(self) -> None:
