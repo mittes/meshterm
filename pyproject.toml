@@ -12,11 +12,21 @@ dependencies = [
     # requirements.lock (regenerate with: uv pip compile pyproject.toml).
     "textual>=8.2,<9",
     "meshcore>=2.3.23,<2.4",
+    # Direct import in screens/Settings.py (Ed25519 key export); not pulled
+    # in by meshcore.
+    "cryptography>=42,<52",
 ]
 
 [project.optional-dependencies]
 serve = ["textual-serve>=1.1,<2"]
 dev = ["ruff"]
+
+[tool.setuptools]
+# Flat-layout-projektet har flera top-level-kataloger (css/, widgets/, screens/,
+# interface_modules/, meshcore_client/) så setuptools auto-discovery vägrar
+# bygga. Appen körs från repo-roten (python main.py) och endast
+# meshcore_client är ett riktigt importerbart paket.
+packages = ["meshcore_client"]
 
 [tool.ruff]
 target-version = "py310"
