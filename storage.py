@@ -58,10 +58,17 @@ def _read_json(path: Path, default):
 
 
 def _write_json(path: Path, data) -> None:
-    """Atomic write: temp file in the same directory, then os.replace."""
+    """Atomic *and durable* write: temp file, fsync, then os.replace.
+
+    The fsync before the replace matters for machine crashes: without it
+    the rename can land before the data reaches disk, leaving a zero- or
+    partially-written file behind after power loss.
+    """
     tmp = path.with_name(path.name + ".tmp")
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(data, fh, ensure_ascii=False, indent=1)
+        fh.flush()
+        os.fsync(fh.fileno())
     os.replace(tmp, path)
 
 
