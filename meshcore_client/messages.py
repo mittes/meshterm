@@ -3,6 +3,7 @@ import time
 from meshcore import EventType
 
 from meshcore_client.errors import log_exception
+from meshcore_client.utils import contact_history_prefix, normalize_ack_code
 from storage import KIND_CHANNEL, KIND_CONTACT, channel_fingerprint
 
 # Upper bound on unread messages kept per conversation while its tab is
@@ -86,7 +87,7 @@ class MessageMixin:
         if msg.get("txt_type") == 1:
             return
 
-        prefix = msg.get("pubkey_prefix", "")
+        prefix = contact_history_prefix(msg.get("pubkey_prefix", ""))
 
         self._buffer_message(self.contacts_messages, prefix, msg)
 
@@ -174,14 +175,14 @@ class MessageMixin:
         payload = result.payload or {}
         raw_ack = payload.get("expected_ack")
         if raw_ack is not None:
-            expected_ack = raw_ack.hex() if isinstance(raw_ack, (bytes, bytearray)) else str(raw_ack)
+            expected_ack = normalize_ack_code(raw_ack)
         suggested_timeout = payload.get("suggested_timeout") or 0
 
         # Register before returning so an early ACK is caught, not lost.
         self._register_ack(expected_ack)
 
         if self.store is not None:
-            prefix = (public_key or "")[:12].lower()
+            prefix = contact_history_prefix(public_key)
             if self.store.history_enabled(KIND_CONTACT, prefix):
                 self.store.append_history(
                     KIND_CONTACT,

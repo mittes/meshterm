@@ -1,3 +1,30 @@
+def normalize_ack_code(code):
+    """Normalize an ACK code to a canonical string key.
+
+    meshcore currently delivers the ACK event's `code` as a hex string
+    and send_msg's `expected_ack` as bytes, but the type contract is not
+    guaranteed across versions. Normalizing on both sides (register,
+    route, wait) keeps them matched even if one side changes.
+    """
+    if isinstance(code, (bytes, bytearray)):
+        return code.hex()
+    return str(code)
+
+
+def contact_history_prefix(public_key):
+    """History-file key for a contact: first 12 lowercase hex chars.
+
+    Inbound messages carry `pubkey_prefix` (6 bytes as hex) while the
+    send path only has the full public key; both must map to the same
+    key so a contact's history is not split across two files. Bytes are
+    accepted defensively in case a future meshcore version delivers
+    raw bytes instead of hex.
+    """
+    if isinstance(public_key, (bytes, bytearray)):
+        public_key = public_key.hex()
+    return (public_key or "")[:12].lower()
+
+
 def format_contact_path(contact):
     """En rad som beskriver en kontakts sparade routing-path.
 

@@ -1,6 +1,8 @@
 import asyncio
 import time
 
+from meshcore_client.utils import normalize_ack_code
+
 
 class AckMixin:
     """ACK tracking for direct messages.
@@ -18,9 +20,10 @@ class AckMixin:
         buffered briefly so nothing is lost to the race between send_msg
         returning and the caller starting to wait.
         """
-        code = event.attributes.get("code")
-        if not code:
+        raw = event.attributes.get("code")
+        if not raw:
             return
+        code = normalize_ack_code(raw)
 
         future = self._ack_futures.get(code)
         if future is not None and not future.done():
@@ -43,12 +46,18 @@ class AckMixin:
         If an early ACK for the code is already buffered, no future is
         needed — wait_for_ack() picks the buffered event up first.
         """
-        if not code or code in self._ack_early:
+        if not code:
+            return
+        code = normalize_ack_code(code)
+        if code in self._ack_early:
             return
         self._ack_futures[code] = asyncio.get_running_loop().create_future()
 
     async def wait_for_ack(self, code, timeout_s):
         """Wait for the ACK matching code; returns the Event or None on timeout."""
+        if not code:
+            return None
+        code = normalize_ack_code(code)
         early = self._ack_early.pop(code, None)
         if early is not None:
             return early[0]
@@ -66,6 +75,9 @@ class AckMixin:
 
     def discard_ack(self, code):
         """Drop any pending state for an ACK code (cleanup on resend/unmount)."""
+        if not code:
+            return
+        code = normalize_ack_code(code)
         future = self._ack_futures.pop(code, None)
         if future is not None and not future.done():
             future.cancel()
