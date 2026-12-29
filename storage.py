@@ -15,6 +15,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -65,6 +66,15 @@ def _read_json(path: Path, default):
         return default
     except (OSError, json.JSONDecodeError) as exc:
         _warn(f"ignoring corrupt {path.name}: {exc}")
+        # Preserve the bad file instead of discarding it: a later manual
+        # inspection may still recover data from it.
+        try:
+            os.replace(
+                path,
+                path.with_name(f"{path.name}.corrupt-{int(time.time())}"),
+            )
+        except OSError:
+            pass
         return default
     return data if isinstance(data, type(default)) else default
 
@@ -148,6 +158,13 @@ def load_config(config_path: str | Path | None = None) -> dict:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         _warn(f"bad {path.name} ({exc}); using defaults")
+        try:
+            os.replace(
+                path,
+                path.with_name(f"{path.name}.corrupt-{int(time.time())}"),
+            )
+        except OSError:
+            pass
         return dict(default)
 
     if not isinstance(data, dict) or not data.get("data_dir"):
