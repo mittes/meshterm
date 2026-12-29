@@ -13,11 +13,40 @@ from storage import KIND_CONTACT
 from widgets.full_width_table import FullWidthDataTable
 
 from .console import ConsoleMixin
-from .constants import LEFT_SECTIONS, RIGHT_SECTIONS, SECTION_TITLES
+from .constants import LEFT_SECTIONS, RIGHT_SECTIONS, SECTIONS, SECTION_TITLES
 from .radio import RadioMixin
 from .renderers import SectionRenderers
 from .trace import TraceMixin
 from .widgets import SectionCollapsible
+
+
+# Per-section loading registry, keyed by the section ids from SECTIONS.
+# Each entry is (kind, fetch, renderer):
+#
+#   kind     "table"  → the content widget is a FullWidthDataTable
+#              (id #rep_<key>) that its renderer fills in place
+#            "static" → the content widget is a Static placeholder and
+#              the renderer returns a markup string shown via _set_content
+#
+#   fetch    (source, name), used by _fetch_and_render:
+#            "client" → await client.<name>(public_key)
+#            "cli"    → await client.repeater_cli(public_key, <name>)
+#            "self"   → await self.<name>()
+#
+#   renderer dashboard method name that renders the fetched data
+SECTION_SPECS = {
+    "status":    ("table",  ("client", "repeater_status"),     "_render_status"),
+    "telemetry": ("table",  ("client", "repeater_telemetry"),  "_render_telemetry"),
+    "radio":     ("table",  ("self",   "_fetch_radio_cli"),    "_render_radio"),
+    "acl":       ("table",  ("client", "repeater_acl"),        "_render_acl"),
+    # The binary regions request only returns a flat CSV of flood-allowed
+    # names — no hierarchy, no flags. The remote CLI "region" command
+    # returns the full indented tree with F (flood-allowed) markers, so
+    # use that instead.
+    "regions":   ("static", ("cli",    "region"),              "_render_regions"),
+    "neighbors": ("table",  ("client", "repeater_neighbours"), "_render_neighbors"),
+    "owner":     ("table",  ("client", "repeater_owner_info"), "_render_owner"),
+}
 
 
 class RepeaterDashboard(SectionRenderers, RadioMixin, TraceMixin, ConsoleMixin, VerticalScroll):
@@ -168,18 +197,8 @@ class RepeaterDashboard(SectionRenderers, RadioMixin, TraceMixin, ConsoleMixin, 
             collapsed=False,
             header=bar,
         ):
-            if key == "neighbors":
-                yield FullWidthDataTable(id="rep_neighbors")
-            elif key == "telemetry":
-                yield FullWidthDataTable(id="rep_telemetry")
-            elif key == "status":
-                yield FullWidthDataTable(id="rep_status")
-            elif key == "acl":
-                yield FullWidthDataTable(id="rep_acl")
-            elif key == "owner":
-                yield FullWidthDataTable(id="rep_owner")
-            elif key == "radio":
-                yield FullWidthDataTable(id="rep_radio")
+            if SECTION_SPECS[key][0] == "table":
+                yield FullWidthDataTable(id=f"rep_{key}")
             else:
                 yield Static("[dim]Not loaded yet[/dim]", id=f"rep_{key}", markup=True)
 
@@ -249,32 +268,20 @@ class RepeaterDashboard(SectionRenderers, RadioMixin, TraceMixin, ConsoleMixin, 
 
     async def _fetch_and_render(self, key):
         client = self.repeater.client
+        kind, (source, name), renderer = SECTION_SPECS[key]
 
-        if key == "status":
-            data = await client.repeater_status(self.repeater.public_key)
-            self._set_content(key, self._render_status(data))
-        elif key == "telemetry":
-            data = await client.repeater_telemetry(self.repeater.public_key)
-            self._set_content(key, self._render_telemetry(data))
-        elif key == "radio":
-            data = await self._fetch_radio_cli()
-            self._render_radio(data)
-        elif key == "acl":
-            data = await client.repeater_acl(self.repeater.public_key)
-            self._set_content(key, self._render_acl(data))
-        elif key == "regions":
-            # The binary regions request only returns a flat CSV of
-            # flood-allowed names — no hierarchy, no flags. The remote
-            # CLI "region" command returns the full indented tree with
-            # F (flood-allowed) markers, so use that instead.
-            data = await client.repeater_cli(self.repeater.public_key, "region")
-            self._set_content(key, self._render_regions(data))
-        elif key == "neighbors":
-            data = await client.repeater_neighbours(self.repeater.public_key)
-            self._render_neighbors(data)
-        elif key == "owner":
-            data = await client.repeater_owner_info(self.repeater.public_key)
-            self._set_content(key, self._render_owner(data))
+        if source == "client":
+            data = await getattr(client, name)(self.repeater.public_key)
+        elif source == "cli":
+            data = await client.repeater_cli(self.repeater.public_key, name)
+        else:  # "self"
+            data = await getattr(self, name)()
+
+        render = getattr(self, renderer)
+        if kind == "table":
+            render(data)  # fills the #rep_<key> table in place
+        else:
+            self._set_content(key, render(data))
 
     def _set_content(self, key, text):
         try:
