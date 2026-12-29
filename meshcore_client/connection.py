@@ -56,6 +56,14 @@ class ConnectionMixin:
         self._ack_early.clear()
         self._echo_trackers.clear()
 
+    @staticmethod
+    def _extract_hash_mode(result):
+        """Normalise get_path_hash_mode() to a plain int."""
+        payload = getattr(result, "payload", result)
+        if isinstance(payload, dict):
+            payload = payload.get("path_hash_mode", 0)
+        return payload if isinstance(payload, int) else 0
+
     async def _create_connection(self):
         """Create the MeshCore instance for the configured transport."""
         # only_error=True: meshcore's own logger stays at ERROR level so it
@@ -151,15 +159,26 @@ class ConnectionMixin:
                         )
 
                     result = await self.mc.commands.send_appstart()
-                    self.node_info = result.payload
+                    if result.type == EventType.ERROR:
+                        # APP_STARTVENT is what puts the radio on-air;
+                        # without it everything below would talk to a
+                        # dead stack. Fail the connect so the loop
+                        # tears the transport down and retries.
+                        raise RuntimeError(f"send_appstart failed: {result.payload}")
+                    self.node_info = result.payload or {}
 
                     await self.query_device_info()
 
                     node_bat = await self.mc.commands.get_bat()
-                    self.node_bat = node_bat.payload
+                    if node_bat.type != EventType.ERROR:
+                        self.node_bat = node_bat.payload
 
                     node_hashSize = await self.mc.commands.get_path_hash_mode()
-                    self.node_hashSize = node_hashSize
+                    # meshcore 2.3.23 returns the mode directly as an
+                    # int, but the helper may return an Event or a
+                    # payload dict on other versions. trace_hash_size()
+                    # needs an int, so normalise defensively.
+                    self.node_hashSize = self._extract_hash_mode(node_hashSize)
 
                     await self.load_contacts()
                     await self.load_channels()
