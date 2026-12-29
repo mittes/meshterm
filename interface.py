@@ -150,10 +150,13 @@ class MeshTerm(App):
         await self.client.start()
 
     async def on_unmount(self):
-        await self.client.disconnect(shutdown = True)
-        # Write any debounced history entries still buffered in memory.
-        if self.client.store is not None:
-            self.client.store.flush_history()
+        try:
+            await self.client.disconnect(shutdown = True)
+        finally:
+            # Write any debounced history entries still buffered in memory,
+            # even if disconnect raises (e.g. the radio link is already dead).
+            if self.client.store is not None:
+                self.client.store.flush_history()
 
     async def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id in ("Button_advert", "Button_flood_advert"):
