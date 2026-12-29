@@ -5,12 +5,18 @@ import os
 
 from interface import MeshTerm
 from meshcore_client import MeshCoreClient
+from meshcore_client.errors import init_error_log
 from storage import Store, load_config
 
 if __name__ == "__main__":
 
     cfg = load_config()
     store = Store(cfg["data_dir"])
+
+    # Alltid-på-fellogg: alla slukade undantag ( reconnect-stormar etc.)
+    # hamnar i meshterm_errors.log i data_dir — synliga även utan
+    # MESHTERM_DEBUG=1 och utan att röra stderr (Textual-displayen).
+    init_error_log(cfg["data_dir"])
 
     # MESHTERM_DEBUG=1 -> logga diagnosticer (bl.a. repeater-inloggning)
     # till meshterm_debug.log i data_dir (slås på bara med env-variabeln,
