@@ -12,6 +12,7 @@ from textual.css.query import NoMatches, WrongType
 from textual.widgets import Label, Input, Checkbox, Button, Rule, Static, Collapsible, RichLog, DataTable
 
 from screens.confirm_dialog import ConfirmDialog
+from screens.path_dialog import PathDialog
 from interface_modules.sidebar import MeshSidebar
 from meshcore_client import format_contact_path
 from storage import KIND_CONTACT
@@ -260,7 +261,7 @@ class RepeaterLogin(Container):
         # can make login and CLI commands time out.
         with HorizontalGroup(id="login_header"):
             path = Label(self._path_markup(), id="login_path", markup=True)
-            path.tooltip = "Path — click to reset"
+            path.tooltip = "Path — click to edit or reset"
             yield path
 
         # CenterMiddle does NOT center multiple direct children
@@ -307,21 +308,42 @@ class RepeaterLogin(Container):
 
     @on(events.Click, "#login_path")
     def reset_path(self) -> None:
-        """Ask for confirmation, then reset the saved routing path."""
+        """Let the user reset to flood or type a new path manually."""
         # push_screen_wait requires a worker context
         self.run_worker(self._reset_path_flow(), exclusive=True)
 
     async def _reset_path_flow(self):
-        result = await self.app.push_screen_wait(
-            ConfirmDialog(
-                f"Reset the saved routing path to \"{self.repeater.repeater_name}\"?\n"
-                "The radio will flood messages to the contact again\n"
-                "instead of using a possibly stale path."
+        choice = await self.app.push_screen_wait(
+            PathDialog(
+                title=f"Path to \"{self.repeater.repeater_name}\"",
+                value=self._current_path_text(),
             )
         )
-        if not result:
+        if choice is None:  # dismissed — nothing chosen
             return
 
+        action, value = choice
+        if action == "flood" or not value:
+            await self._reset_to_flood()
+            return
+
+        ok = await self.repeater.client.set_contact_path(
+            self.repeater.public_key, value
+        )
+        if ok:
+            self._refresh_path()
+            self.app.notify(
+                "Path updated: " + value,
+                timeout=3,
+            )
+        else:
+            self.app.notify(
+                "The path could not be saved.",
+                title="Path failed",
+                timeout=5,
+            )
+
+    async def _reset_to_flood(self):
         ok = await self.repeater.client.reset_contact_path(self.repeater.public_key)
         if ok:
             self._refresh_path()
@@ -335,6 +357,32 @@ class RepeaterLogin(Container):
                 title="Reset failed",
                 timeout=5,
             )
+
+    def _current_path_text(self):
+        """The saved path as comma-separated hops for the editor prefill.
+
+        Each hop is shown as the contact name when its hash prefix
+        matches a known public key, otherwise as the raw hex hash.
+        """
+        contact = self.repeater.contact or {}
+        hops = contact.get("out_path_len", -1)
+        path = contact.get("out_path") or ""
+        if hops <= 0 or not path:
+            return ""
+        # Each hop is path-hash-mode + 1 bytes = 2*(mode+1) hex chars.
+        size = 2 * (max(contact.get("out_path_hash_mode", 0), 0) + 1)
+        chunks = [path[i : i + size] for i in range(0, min(len(path), hops * size), size)]
+        return ", ".join(self._hop_label(c) for c in chunks)
+
+    def _hop_label(self, hop_hash):
+        """Contact name for a path hash, or the hash itself if unknown."""
+        contacts = self.repeater.client.contacts
+        for pubkey in contacts:
+            if pubkey.lower().startswith(hop_hash.lower()):
+                name = (contacts.get(pubkey) or {}).get("adv_name")
+                if name:
+                    return name
+        return hop_hash
 
     def _status(self, message):
         try:

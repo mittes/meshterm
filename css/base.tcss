@@ -74,6 +74,37 @@ ConfirmDialog {
     margin-top: 1;
 }
 
+/* Path editor dialog (PathDialog) */
+PathDialog {
+    align: center middle;
+}
+
+#path-dialog {
+    width: 60;
+    height: auto;
+    padding: 1 2;
+    border: thick $accent 50%;
+    background: $surface;
+}
+
+#path-dialog-title {
+    width: 100%;
+    height: auto;
+    content-align: center middle;
+    margin-bottom: 1;
+}
+
+#path-input {
+    width: 100%;
+    margin-bottom: 1;
+}
+
+#path-dialog-buttons {
+    width: 100%;
+    height: auto;
+    align: center middle;
+}
+
 #confirm-buttons Button {
     margin: 0 1;
     min-width: 12;

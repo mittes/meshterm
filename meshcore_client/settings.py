@@ -148,6 +148,59 @@ class SettingsMixin:
             return False
         return True
 
+    async def set_contact_path(self, public_key, path):
+        """Saves a manually entered routing path for a contact (CMD 0x09).
+
+        ``path`` is a comma-separated list of hops, each either a name
+        found in the contact book (e.g. "Home, Office") or a raw hex
+        path hash. Every hop is cut to the device's path-hash size
+        (mode + 1 bytes, mode from the device query). Use
+        reset_contact_path() to clear the path instead.
+        """
+        if self.mc is None or not self.connected:
+            return False
+
+        # update_contact writes the device's full contact record.
+        contact = self.mc.get_contact_by_key_prefix(public_key)
+        if not contact:
+            return False
+        if len(contact.get("public_key", "")) < 64:
+            return False
+
+        hops = [h.strip() for h in path.split(",") if h.strip()]
+        if not hops or len(hops) > 63:
+            return False
+
+        # The firmware stores one path hash per hop, mode + 1 bytes each.
+        try:
+            mode = await self.mc.commands.get_path_hash_mode()
+        except Exception:
+            mode = 0
+        size = 2 * (mode + 1)  # hex chars per hop
+
+        raw = ""
+        for hop in hops:
+            if len(hop) == size and all(c in "0123456789abcdefABCDEF" for c in hop):
+                raw += hop.lower()
+                continue
+            other = self.mc.get_contact_by_name(hop)
+            if not other:
+                return False  # unknown hop name
+            pubkey = other.get("public_key", "")
+            if len(pubkey) < size:
+                return False
+            raw += pubkey[:size].lower()
+
+        try:
+            res = await self.mc.commands.change_contact_path(contact, raw, path_hash_mode=mode)
+            if res.type == EventType.ERROR:
+                return False
+        except Exception:
+            return False
+
+        await self.load_contacts()
+        return True
+
     async def set_default_flood_scope(self, scope):
         """Default region scope for adverts/messages. None resets it."""
         if self.mc is None or not self.connected:
