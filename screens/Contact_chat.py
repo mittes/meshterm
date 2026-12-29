@@ -11,6 +11,7 @@ from textual.widgets import RichLog, Label, Input, TabbedContent, Rule, Button, 
 from meshcore import EventType
 
 from screens.confirm_dialog import ConfirmDialog
+from screens.path_dialog import PathDialog
 from interface_modules.sidebar import MeshSidebar
 from interface_modules.mention_label import MentionLabel
 from storage import KIND_CONTACT
@@ -255,23 +256,75 @@ class Contact_chat(VerticalScroll):
         else:
             label.update("")
 
+    def _current_path_text(self) -> str:
+        """The saved path as comma-separated hops for the editor prefill.
+
+        Each hop is shown as the contact name when its hash prefix
+        matches a known public key, otherwise as the raw hex hash.
+        """
+        contact = None
+        if self.client.mc is not None:
+            try:
+                contact = self.client.mc.get_contact_by_key_prefix(self.public_key)
+            except AttributeError:
+                contact = None
+        contact = contact or {}
+        hops = contact.get("out_path_len", -1)
+        path = contact.get("out_path") or ""
+        if hops <= 0 or not path:
+            return ""
+        # Each hop is path-hash-mode + 1 bytes = 2*(mode+1) hex chars.
+        size = 2 * (max(contact.get("out_path_hash_mode", 0), 0) + 1)
+        chunks = [path[i : i + size] for i in range(0, min(len(path), hops * size), size)]
+        return ", ".join(self._hop_label(c) for c in chunks)
+
+    def _hop_label(self, hop_hash: str) -> str:
+        """Contact name for a path hash, or the hash itself if unknown."""
+        contacts = self.client.contacts
+        for pubkey in contacts:
+            if pubkey.lower().startswith(hop_hash.lower()):
+                name = (contacts.get(pubkey) or {}).get("adv_name")
+                if name:
+                    return name
+        return hop_hash
+
     @on(events.Click, "#chat_path")
     def reset_path(self) -> None:
-        """Ask for confirmation, then reset the saved routing path."""
+        """Let the user reset to flood or type a new path manually."""
         # push_screen_wait requires a worker context
         self.run_worker(self._reset_path_flow(), exclusive=True)
 
     async def _reset_path_flow(self) -> None:
-        result = await self.app.push_screen_wait(
-            ConfirmDialog(
-                f"Reset the saved routing path to \"{self.contact_name}\"?\n"
-                "The radio will flood messages to the contact again\n"
-                "instead of using a possibly stale path."
+        choice = await self.app.push_screen_wait(
+            PathDialog(
+                title=f"Path to \"{self.contact_name}\"",
+                value=self._current_path_text(),
             )
         )
-        if not result:
+        if choice is None:  # dismissed — nothing chosen
             return
 
+        action, value = choice
+        if action == "flood" or not value:
+            await self._reset_to_flood()
+            return
+
+        ok = await self.client.set_contact_path(self.public_key, value)
+        self.debug(f"set_contact_path({self.pubkey_prefix}, {value!r}): {ok}")
+        if ok:
+            self._refresh_path()
+            self.app.notify(
+                "Path updated: " + value,
+                timeout=3,
+            )
+        else:
+            self.app.notify(
+                "The path could not be saved.",
+                title="Path failed",
+                timeout=5,
+            )
+
+    async def _reset_to_flood(self):
         ok = await self.client.reset_contact_path(self.public_key)
         self.debug(f"reset_contact_path({self.pubkey_prefix}): {ok}")
         if ok:
@@ -418,9 +471,9 @@ class Contact_chat(VerticalScroll):
 
         with HorizontalGroup(id="messages_header"):
             # Saved routing path (out_path etc.) straight from the contact
-            # book. Click to reset it — see _reset_path_flow.
+            # book. Click to edit or reset it — see _reset_path_flow.
             path = Label("direct", id="chat_path", markup=True)
-            path.tooltip = "Path — click to reset"
+            path.tooltip = "Path — click to edit or reset"
             yield path
             if self.client.store is not None:
                 fav = Label("[yellow]☆[/yellow]", id="actionFavorite")
