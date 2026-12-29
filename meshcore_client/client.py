@@ -123,10 +123,13 @@ class MeshCoreClient(
         # several channel tabs may be open at the same time.
         self._echo_listeners = []
 
-        # Trace results arrive as TRACE_DATA events, matched to the trace we
-        # started by tag. Only the last repeater in the path sends the trace
-        # back to us, so no event means the path died somewhere (usually the
-        # last repeater out of range) — the UI handles that with a timeout.
+        # Trace results are matched to the trace we started by tag. Only
+        # the last repeater in the path sends the trace back to us, so no
+        # event means the path died somewhere (usually the last repeater
+        # out of range) — the UI handles that with a timeout.
+        # tags -> send time; only tags we actually sent are forwarded, so
+        # stale results from an earlier trace can't reach late listeners.
+        self._trace_pending = {}
         # Listeners: (tag, result_dict) -> None.
         self._trace_listeners = []
 

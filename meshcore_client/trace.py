@@ -1,4 +1,5 @@
 import random
+import time
 
 from meshcore import EventType
 
@@ -10,6 +11,11 @@ class TraceMixin:
     # contact path uses mode + 1 bytes per hop, but mode 2 (3 bytes) has no
     # flag encoding, so such traces snap down to the next smaller size.
     _TRACE_HASH_SIZES = (1, 2, 4, 8)
+
+    # Upper bound on in-flight trace tags. Results normally arrive within
+    # seconds; the bound only prevents unbounded growth if a trace result
+    # never comes (e.g. radio dropped it) and the tag is never discarded.
+    _TRACE_PENDING_LIMIT = 64
 
     def add_trace_listener(self, listener):
         if listener not in self._trace_listeners:
@@ -54,26 +60,47 @@ class TraceMixin:
         if not hops:
             return (False, None, 0)
 
-        tag = random.randint(1, 0xFFFFFFFF)
+        tag = self._next_trace_tag()
         path = ",".join(hops)
 
         result = await self.mc.commands.send_trace(tag=tag, path=path)
         if result.type == EventType.ERROR:
             return (False, tag, 0)
 
+        # Only tags registered here are forwarded by handle_trace_event,
+        # so stale TRACE_DATA from earlier traces is dropped.
+        self._trace_pending[tag] = time.monotonic()
+        while len(self._trace_pending) > self._TRACE_PENDING_LIMIT:
+            # Insertion order: the first key is the oldest.
+            self._trace_pending.pop(next(iter(self._trace_pending)))
+
         payload = result.payload or {}
         suggested_timeout = payload.get("suggested_timeout") or 0
         return (True, tag, suggested_timeout)
+
+    def _next_trace_tag(self):
+        """A random 32-bit tag, guaranteed distinct from in-flight ones."""
+        while True:
+            tag = random.randint(1, 0xFFFFFFFF)
+            if tag not in self._trace_pending:
+                return tag
 
     def handle_trace_event(self, event):
         """Forward a trace result (TRACE_DATA) to registered listeners.
 
         Payload: {tag, auth, flags, path_len, path: [{hash, snr}, ...,
         {snr}]} where the last entry is our own hop (SNR to us only).
+
+        Results whose tag is not an in-flight trace (already delivered, or
+        from a trace we never started) are dropped, so a late listener can
+        never receive a stale result.
         """
         result = event.payload
         if not isinstance(result, dict):
             return
         tag = result.get("tag")
+        if tag not in self._trace_pending:
+            return
+        self._trace_pending.pop(tag, None)
         for listener in list(self._trace_listeners):
             listener(tag, result)

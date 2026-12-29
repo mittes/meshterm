@@ -110,18 +110,29 @@ async def test_client_unit():
     _, sent_path8 = c8.mc.commands.sent[0]
     check("client: dict node_hashSize falls back to 1 byte", sent_path8 == "aa")
 
-    # TRACE_DATA dispatch till listeners
+    # TRACE_DATA dispatch till listeners; endast markeringar vi själv
+    # startat (send_trace) släpps igenom — gamla/okända kastas.
     c5 = make_client([])
     seen = []
     c5.add_trace_listener(lambda tag, res: seen.append((tag, res)))
     c5.add_trace_listener(lambda tag, res: seen.append(("second", tag)))
-    payload = {"tag": 42, "path": [{"hash": b"\xaa", "snr": 5.0}, {"snr": 7.25}]}
+    _, tag_a, _ = await c5.send_trace([KEY_A])
+    _, tag_b, _ = await c5.send_trace([KEY_B])
+    payload = {"tag": tag_a, "path": [{"hash": b"\xaa", "snr": 5.0}, {"snr": 7.25}]}
     c5.handle_trace_event(Event(EventType.TRACE_DATA, payload, {}))
-    check("client: listener got tag+result", seen[0] == (42, payload))
+    check("client: listener got tag+result", seen[0] == (tag_a, payload))
     check("client: second listener called", seen[1][0] == "second")
-    c5.remove_trace_listener(seen and c5._trace_listeners[0])
+    # Samma tagg igen -> kastad (leverans dedupas)
     c5.handle_trace_event(Event(EventType.TRACE_DATA, payload, {}))
-    check("client: removed listener not called", len(seen) == 3)
+    check("client: re-delivered tag dropped", len(seen) == 2)
+    # Tagg vi aldrig startade -> kastad
+    c5.handle_trace_event(Event(EventType.TRACE_DATA, {"tag": 999999}, {}))
+    check("client: unknown tag dropped", len(seen) == 2)
+    # Ta bort första lyssnaren; andra taggen når bara kvarvarande
+    c5.remove_trace_listener(c5._trace_listeners[0])
+    c5.handle_trace_event(Event(EventType.TRACE_DATA, {"tag": tag_b, "path": []}, {}))
+    check("client: removed listener not called",
+          len(seen) == 3 and seen[2] == ("second", tag_b))
 
     # Icke-dict payload ignoreras
     c6 = make_client([])
