@@ -1,6 +1,10 @@
+import logging
+
 from meshcore import EventType
 
 from meshcore_client.errors import log_exception
+
+logger = logging.getLogger("meshterm")
 
 
 class DeviceMixin:
@@ -33,33 +37,47 @@ class DeviceMixin:
         return self.device_info.get("max_channels", 8)
 
     async def load_contacts(self):
-        if self.mc is not None:
+        if self.mc is None:
+            return
+        try:
             result = await self.mc.commands.get_contacts()
-            if result.type == EventType.ERROR:
-                print(f"Error getting contacts: {result.payload}")
-            else:
-                self.contacts = result.payload or {}
+        except Exception as exc:
+            # A transient command error must not tear down the whole
+            # connection — log and keep the cached book instead.
+            log_exception("device.DeviceMixin.load_contacts", exc)
+            return
+        if result.type == EventType.ERROR:
+            logger.warning("Error getting contacts: %s", result.payload)
+        else:
+            self.contacts = result.payload or {}
 
     async def load_channels(self):
         """Rebuild the channel book from the radio.
 
         Always starts from an empty dict so channels from a previous radio
-        (or deleted on the device) cannot linger across reconnects.
+        (or deleted on the device) cannot linger across reconnects. A failing
+        slot is skipped, not fatal: one bad slot must not truncate the book.
         """
-        if self.mc is not None:
-            fresh = {}
-            for idx in range(self.max_channels):
+        if self.mc is None:
+            return
+        fresh = {}
+        for idx in range(self.max_channels):
+            try:
                 res = await self.mc.commands.get_channel(idx)
+            except Exception as exc:
+                log_exception(f"device.DeviceMixin.load_channels[{idx}]", exc)
+                continue
 
-                if res.type == EventType.ERROR:
-                    break
-                if res.payload.get("channel_name") == "":
-                    # Empty slot (e.g. a deleted channel): keep scanning,
-                    # later slots may still be in use.
-                    continue
+            if res.type == EventType.ERROR:
+                logger.warning("channel %d: %s", idx, res.payload)
+                continue
+            if res.payload.get("channel_name") == "":
+                # Empty slot (e.g. a deleted channel): keep scanning,
+                # later slots may still be in use.
+                continue
 
-                fresh[idx] = res.payload
-            self.channels = fresh
+            fresh[idx] = res.payload
+        self.channels = fresh
 
     def get_contact_by_key_prefix(self, public_key):
         """Single contact lookup for the UI: live radio book, cached fallback.
