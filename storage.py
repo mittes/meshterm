@@ -126,9 +126,7 @@ def _write_json(path: Path, data) -> None:
     unique (mkstemp) so two writers never share a scratch file.
     """
     with _locked(path):
-        fd, tmp = tempfile.mkstemp(
-            dir=path.parent, prefix=path.name + ".", suffix=".tmp"
-        )
+        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 json.dump(data, fh, ensure_ascii=False, indent=1)
@@ -197,9 +195,7 @@ class Store:
         self.messages_dir.mkdir(parents=True, exist_ok=True)
         self._favorites_path = self.data_dir / "favorites.json"
         self._settings_path = self.data_dir / "settings.json"
-        self._favorites = _read_json(
-            self._favorites_path, {KIND_CHANNEL: [], KIND_CONTACT: []}
-        )
+        self._favorites = _read_json(self._favorites_path, {KIND_CHANNEL: [], KIND_CONTACT: []})
         self._settings = _read_json(self._settings_path, {})
         # Buffered history entries: (kind, key) -> entries not yet on disk.
         self._pending: dict[tuple[str, str], list[dict]] = {}
@@ -312,7 +308,7 @@ class Store:
         for path in self.messages_dir.glob("*.json"):
             for kind, prefix in _PREFIX.items():
                 if path.stem.startswith(prefix + "_"):
-                    result[kind].add(path.stem[len(prefix) + 1:])
+                    result[kind].add(path.stem[len(prefix) + 1 :])
         return result
 
     def find_orphans(self, valid_keys: dict[str, set[str]]) -> list[tuple[str, str]]:
@@ -321,7 +317,7 @@ class Store:
         Buffered (not yet flushed) conversations count as existing too.
         """
         keys = {kind: set(keys) for kind, keys in self.history_keys().items()}
-        for (kind, key) in self._pending:
+        for kind, key in self._pending:
             keys.setdefault(kind, set()).add(key)
         orphans = []
         for kind, kind_keys in keys.items():

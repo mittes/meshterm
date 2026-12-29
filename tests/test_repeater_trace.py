@@ -22,7 +22,7 @@ from textual.widgets import RichLog
 
 from screens.repeater import Repeater, RepeaterDashboard
 
-PK_A = "aa" * 32   # the repeater we trace to
+PK_A = "aa" * 32  # the repeater we trace to
 
 
 class FakeMC:
@@ -45,7 +45,7 @@ class FakeClient:
             PK_A: {"adv_name": "Rep-Ö", "type": 2, "public_key": PK_A, "last_advert": 10},
         }
         self.remembered_passwords = {}
-        self.trace_calls = []          # list of pubkey lists passed to send_trace
+        self.trace_calls = []  # list of pubkey lists passed to send_trace
         self.trace_listeners = []
         self.next_tag = 42
 
@@ -127,10 +127,13 @@ async def main():
         check("non-matching tag ignored", dashboard._trace_tag == 42)
 
         # Matching result → success toast + cleanup.
-        client.emit_trace(42, {
-            "tag": 42,
-            "path": [{"hash": b"\xaa", "snr": 10.5}, {"snr": 8.25}],
-        })
+        client.emit_trace(
+            42,
+            {
+                "tag": 42,
+                "path": [{"hash": b"\xaa", "snr": 10.5}, {"snr": 8.25}],
+            },
+        )
         await pilot.pause()
         check("success toast shown", any("Trace complete" in str(n.message) for n in app._notifications))
         check("hop name resolved", any("Rep-Ö" in str(n.message) for n in app._notifications))

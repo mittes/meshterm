@@ -1,4 +1,3 @@
-
 import asyncio
 import time
 
@@ -19,7 +18,6 @@ from storage import KIND_CONTACT
 
 
 class Contact_chat(VerticalScroll):
-
     # Messages arriving within this many seconds of the previous one
     # are grouped under the same timestamp header.
     TS_GAP = 120
@@ -78,15 +76,13 @@ class Contact_chat(VerticalScroll):
         # Children can only be mounted once the row is in the DOM.
         await row.mount(Label(text, classes="chat_own_text"))
         await row.mount(Label("⋯", id=status_id, classes="chat_status chat_status_pending"))
-        resend = Button("↻", id=button_id, classes="chat_resend" , compact=True)
+        resend = Button("↻", id=button_id, classes="chat_resend", compact=True)
         resend.tooltip = "Resend"
         resend.styles.display = "none"
         await row.mount(resend)
 
         self._resend_texts[button_id] = text
-        task = asyncio.create_task(
-            self._ack_worker(code, status_id, button_id, suggested_timeout_ms)
-        )
+        task = asyncio.create_task(self._ack_worker(code, status_id, button_id, suggested_timeout_ms))
         self._ack_tasks[code] = (task, status_id, button_id)
 
     def _cancel_ack_for_button(self, button_id):
@@ -140,9 +136,7 @@ class Contact_chat(VerticalScroll):
 
         # Message events come from the client's single pipeline; this
         # listener survives reconnects because client.mc is recreated there.
-        self.subscription = self.client.add_contact_message_listener(
-            self.pubkey_prefix, self.contact_handler
-        )
+        self.subscription = self.client.add_contact_message_listener(self.pubkey_prefix, self.contact_handler)
 
         store = self.client.store
         if store and store.is_favorite(KIND_CONTACT, self.pubkey_prefix):
@@ -188,11 +182,7 @@ class Contact_chat(VerticalScroll):
         enabled = store.history_enabled(KIND_CONTACT, self.pubkey_prefix)
         save = self.query_one("#actionSaveHistory", Label)
         save.update("🖫 ON" if enabled else "🖫 OFF")
-        save.tooltip = (
-            "History is saved — click to disable"
-            if enabled
-            else "History is not saved — click to enable"
-        )
+        save.tooltip = "History is saved — click to disable" if enabled else "History is not saved — click to enable"
 
     @on(events.Click, "#actionSaveHistory")
     def toggle_save_history(self) -> None:
@@ -203,11 +193,7 @@ class Contact_chat(VerticalScroll):
         store.set_history_enabled(KIND_CONTACT, self.pubkey_prefix, enabled)
         save = self.query_one("#actionSaveHistory", Label)
         save.update("🖫 ON" if enabled else "🖫 OFF")
-        save.tooltip = (
-            "History is saved — click to disable"
-            if enabled
-            else "History is not saved — click to enable"
-        )
+        save.tooltip = "History is saved — click to disable" if enabled else "History is not saved — click to enable"
         self.app.notify(
             "History is saved" if enabled else "History is not saved",
             timeout=3,
@@ -222,7 +208,7 @@ class Contact_chat(VerticalScroll):
     async def _delete_contact_flow(self) -> None:
         result = await self.app.push_screen_wait(
             ConfirmDialog(
-                f"Delete contact \"{self.contact_name}\"?",
+                f'Delete contact "{self.contact_name}"?',
                 checkbox_label="Also delete contact history",
             )
         )
@@ -315,7 +301,7 @@ class Contact_chat(VerticalScroll):
     async def _reset_path_flow(self) -> None:
         choice = await self.app.push_screen_wait(
             PathDialog(
-                title=f"Path to \"{self.contact_name}\"",
+                title=f'Path to "{self.contact_name}"',
                 value=self._current_path_text(),
             )
         )
@@ -399,9 +385,8 @@ class Contact_chat(VerticalScroll):
             # will be mounted when the tab is shown again (see on_show).
             self.unread_count += 1
             tabbed_content.get_tab(self.parent.id).label = (
-                                f"{self.contact_name}[red]({self.unread_count})[/red]"
-                                f"[@click=app.close_tab('{self.parent.id}')]×[/]"
-                                )
+                f"{self.contact_name}[red]({self.unread_count})[/red][@click=app.close_tab('{self.parent.id}')]×[/]"
+            )
         else:
             self.unread_count = 0
             await self._drain_buffered()
@@ -409,11 +394,9 @@ class Contact_chat(VerticalScroll):
     @on(Input.Submitted, "#input")
     async def send_message(self, event: Input.Submitted) -> None:
 
-        ok, code, suggested_timeout = await self.client.send_message_contact(
-            self.public_key, event.value
-        )
+        ok, code, suggested_timeout = await self.client.send_message_contact(self.public_key, event.value)
 
-        input = self.query_one("#input",Input)
+        input = self.query_one("#input", Input)
         input.value = ""
 
         if not ok:
@@ -451,9 +434,7 @@ class Contact_chat(VerticalScroll):
         status.add_class("chat_status_pending")
         status.tooltip = ""
 
-        ok, code, suggested_timeout = await self.client.send_message_contact(
-            self.public_key, text
-        )
+        ok, code, suggested_timeout = await self.client.send_message_contact(self.public_key, text)
         if not ok or code is None:
             status.update("✗")
             status.remove_class("chat_status_pending")
@@ -465,9 +446,7 @@ class Contact_chat(VerticalScroll):
         # Ids stay the same (Textual forbids changing them); cancel the old
         # ACK wait and restart the worker with the fresh ACK code.
         self._cancel_ack_for_button(button.id)
-        task = asyncio.create_task(
-            self._ack_worker(code, status.id, button.id, suggested_timeout)
-        )
+        task = asyncio.create_task(self._ack_worker(code, status.id, button.id, suggested_timeout))
         self._ack_tasks[code] = (task, status.id, button.id)
 
     def compose(self) -> ComposeResult:
@@ -494,25 +473,22 @@ class Contact_chat(VerticalScroll):
         yield Rule()
         with VerticalScroll(id="messages"):
             yield Label("Waiting for contact messages...", id="placeholder")
-        yield Input(placeholder="Message", id="input",classes="chatinput", compact=True)
+        yield Input(placeholder="Message", id="input", classes="chatinput", compact=True)
 
     async def on_show(self):
         """Tab became visible: mount any messages that arrived while hidden."""
         self.unread_count = 0
         self._refresh_path()
         self.app.query_one(TabbedContent).get_tab(self.parent.id).label = (
-                            f"{self.contact_name}"
-                            f"[@click=app.close_tab('{self.parent.id}')]×[/]"
-                            )
+            f"{self.contact_name}[@click=app.close_tab('{self.parent.id}')]×[/]"
+        )
 
         await self._drain_buffered()
 
     def on_unmount(self):
         """Tab was closed: remove the client message listener."""
         if self.subscription is not None:
-            self.client.remove_contact_message_listener(
-                self.pubkey_prefix, self.subscription
-            )
+            self.client.remove_contact_message_listener(self.pubkey_prefix, self.subscription)
             self.subscription = None
 
         # Cancel pending ACK waits and drop their state in the client.

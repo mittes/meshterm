@@ -72,9 +72,7 @@ async def main():
 
     # Current firmware: legacy byte says admin (1), ACL byte says Admin (3).
     # Before the fix this case showed "Read-only".
-    perms, role = await run_case(
-        {"permissions": 1, "is_admin": True, "acl_permissions": 3, "fw_ver_level": 2}
-    )
+    perms, role = await run_case({"permissions": 1, "is_admin": True, "acl_permissions": 3, "fw_ver_level": 2})
     check("current firmware: role from acl_permissions", role == "Admin")
     check("current firmware: raw ACL byte stored", perms == 3)
 

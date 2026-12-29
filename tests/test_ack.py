@@ -1,4 +1,5 @@
 """Test: ACK (delivery status) for Contact_chat."""
+
 import asyncio
 import os
 import sys
@@ -71,18 +72,15 @@ def make_client(results):
 
 async def test_client_unit():
     # Lyckat send -> (True, code, suggested_timeout)
-    c = make_client([FakeEvent(EventType.OK, {
-        "expected_ack": bytes.fromhex("aabbccdd"), "suggested_timeout": 200})])
+    c = make_client([FakeEvent(EventType.OK, {"expected_ack": bytes.fromhex("aabbccdd"), "suggested_timeout": 200})])
     res = await c.send_message_contact(KEY, "hello")
-    check("client: send returns (True, code, timeout)",
-          res == (True, "aabbccdd", 200))
+    check("client: send returns (True, code, timeout)", res == (True, "aabbccdd", 200))
     check("client: future registered", "aabbccdd" in c._ack_futures)
 
     # Sen ACK lose future
     c.handle_ack_event(ack_event("aabbccdd", trip_time=350))
     await asyncio.sleep(0)
-    check("client: late ACK resolves wait_for_ack",
-          await c.wait_for_ack("aabbccdd", timeout_s=0.1) is not None)
+    check("client: late ACK resolves wait_for_ack", await c.wait_for_ack("aabbccdd", timeout_s=0.1) is not None)
     check("client: future removed after resolve", "aabbccdd" not in c._ack_futures)
 
     # Early ACK (before wait_for_ack) buffers and is consumed
@@ -114,14 +112,13 @@ async def test_client_unit():
     check("client: ERROR returns (False, None, 0)", res == (False, None, 0))
 
 
-
-
 asyncio.run(test_client_unit())
 print("PART_A_" + ("OK" if ok else "FAILED"))
 
 
 # ---------------------------------------------------------------- Part B
 # UI-flöden: Contact_chat ACK-rader.
+
 
 @with_message_listeners
 class FakeAckClient:
@@ -130,8 +127,8 @@ class FakeAckClient:
         self.mc = None
         self.connected = True
         self.contacts_messages = {}
-        self.send_results = []   # nästa sändning ger detta (ok, code, timeout)
-        self.waits = {}          # code -> future som testet löser
+        self.send_results = []  # nästa sändning ger detta (ok, code, timeout)
+        self.waits = {}  # code -> future som testet löser
         self.discarded = []
 
     async def send_message_contact(self, public_key, message):
@@ -238,8 +235,10 @@ async def test_ui():
         # 4. Resend -> ⋯ igen, nytt code, löser till ✓
         client.send_results.append((True, "cafe1234", 200))
         btn = resends[-1]
+
         class PressEv:
             pass
+
         pev = PressEv()
         pev.button = btn
         await chat.resend_message(pev)
@@ -288,4 +287,3 @@ async def test_ui():
 asyncio.run(test_ui())
 print("PART_B_" + ("OK" if ok else "FAILED"))
 sys.exit(0 if ok else 1)
-

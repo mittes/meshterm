@@ -1,4 +1,4 @@
-#screens
+# screens
 from textual import events, on
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical
@@ -24,17 +24,17 @@ from screens.trace import Trace
 
 matrix_theme = Theme(
     name="matrix",
-    primary="#00FF41",      # Klassisk Matrix-fosforgrön
-    secondary="#008F11",    # Mörkare digitalgrön
-    accent="#39FF14",       # Neongrön för fokus och markeringar
-    foreground="#00FF41",   # Grön standardtext
-    background="#050805",   # Nästan kolsvart med en uns grönt
-    surface="#0A140A",      # Mörkgrön yta för containrar/kort
-    panel="#102110",        # Något ljusare paneler och sidofält
-    boost="#003B00",        # Subtil highlight-bakgrund
+    primary="#00FF41",  # Klassisk Matrix-fosforgrön
+    secondary="#008F11",  # Mörkare digitalgrön
+    accent="#39FF14",  # Neongrön för fokus och markeringar
+    foreground="#00FF41",  # Grön standardtext
+    background="#050805",  # Nästan kolsvart med en uns grönt
+    surface="#0A140A",  # Mörkgrön yta för containrar/kort
+    panel="#102110",  # Något ljusare paneler och sidofält
+    boost="#003B00",  # Subtil highlight-bakgrund
     success="#00FF41",
-    warning="#ADFF2F",      # Gulgrön varning
-    error="#FF3131",        # Kontrasterande rött för fel
+    warning="#ADFF2F",  # Gulgrön varning
+    error="#FF3131",  # Kontrasterande rött för fel
     dark=True,
     variables={
         "block-cursor-background": "#00FF41",
@@ -48,18 +48,11 @@ matrix_theme = Theme(
 
 
 class MeshHeader(Horizontal):
-
     def compose(self) -> ComposeResult:
         yield Static(" ✆ MeshTerm", id="title", classes="title")
-        yield Static(
-            "[red]⬤[/red] Radio not connected",
-            id="status",
-            classes="status"
-        )
-        yield Button("((•))", id="Button_advert", classes="button", compact=True,
-                     tooltip="Advert (zero-hop)")
-        yield Button("!((•))!", id="Button_flood_advert", classes="button", compact=True,
-                     tooltip="Flood advert")
+        yield Static("[red]⬤[/red] Radio not connected", id="status", classes="status")
+        yield Button("((•))", id="Button_advert", classes="button", compact=True, tooltip="Advert (zero-hop)")
+        yield Button("!((•))!", id="Button_flood_advert", classes="button", compact=True, tooltip="Flood advert")
         yield Button("Settings", id="Button_settings", classes="button", compact=True)
 
     @on(events.Click, "#title")
@@ -69,7 +62,6 @@ class MeshHeader(Horizontal):
 
 
 class MeshMain(Vertical):
-
     def __init__(self, client):
         super().__init__()
         self.client = client
@@ -79,8 +71,8 @@ class MeshMain(Vertical):
             with TabPane("Debug", id="debug"):
                 yield RichLog(id="debug_log")
 
-class MeshTerm(App):
 
+class MeshTerm(App):
     # The CSS lives in css/ and is split by codebase area:
     # base reset first, then shell, sidebar, settings, chat, repeater.
     CSS_PATH = [
@@ -137,8 +129,14 @@ class MeshTerm(App):
             status.update("[red]⬤[/red] Radio not connected")
 
         enabled = state in ("connected", "checking")
-        for btn_id in ("#save_settings", "#Save_private", "#generate_private", "#export_private",
-                       "#Button_advert", "#Button_flood_advert"):
+        for btn_id in (
+            "#save_settings",
+            "#Save_private",
+            "#generate_private",
+            "#export_private",
+            "#Button_advert",
+            "#Button_flood_advert",
+        ):
             try:
                 self.query_one(btn_id, Button).disabled = not enabled
             except NoMatches:
@@ -151,7 +149,7 @@ class MeshTerm(App):
 
     async def on_unmount(self):
         try:
-            await self.client.disconnect(shutdown = True)
+            await self.client.disconnect(shutdown=True)
         finally:
             # Write any debounced history entries still buffered in memory,
             # even if disconnect raises (e.g. the radio link is already dead).
@@ -175,9 +173,7 @@ class MeshTerm(App):
             tabs = self.query_one(TabbedContent)
             if not tabs.query("#settings"):
                 new_pane = TabPane(
-                    "Settings[@click=app.close_tab('settings')]×[/]",
-                    Settings(self.client),
-                    id="settings"
+                    "Settings[@click=app.close_tab('settings')]×[/]", Settings(self.client), id="settings"
                 )
                 await tabs.add_pane(new_pane)
             # Also switch to the tab if it is already open.
@@ -187,11 +183,7 @@ class MeshTerm(App):
             tabs = self.query_one(TabbedContent)
             tab_id = "trace"
             if not tabs.query(f"#{tab_id}"):
-                new_pane = TabPane(
-                    f"Trace[@click=app.close_tab('{tab_id}')]×[/]",
-                    Trace(self.client),
-                    id=tab_id
-                )
+                new_pane = TabPane(f"Trace[@click=app.close_tab('{tab_id}')]×[/]", Trace(self.client), id=tab_id)
                 await tabs.add_pane(new_pane)
             # Also switch to the tab if it is already open.
             tabs.active = tab_id
@@ -201,9 +193,7 @@ class MeshTerm(App):
             tab_id = "add_contact"
             if not tabs.query(f"#{tab_id}"):
                 new_pane = TabPane(
-                    f"Add Channel/Contact[@click=app.close_tab('{tab_id}')]×[/]",
-                    AddContact(self.client),
-                    id=tab_id
+                    f"Add Channel/Contact[@click=app.close_tab('{tab_id}')]×[/]", AddContact(self.client), id=tab_id
                 )
                 await tabs.add_pane(new_pane)
             # Also switch to the tab if it is already open.
@@ -230,9 +220,7 @@ class MeshTerm(App):
 
             if not tabs.query(f"#{tab_id}"):
                 new_pane = TabPane(
-                    f"{name}[@click=app.close_tab('{tab_id}')]×[/]",
-                    Channel_chat(self.client,idx),
-                    id=tab_id
+                    f"{name}[@click=app.close_tab('{tab_id}')]×[/]", Channel_chat(self.client, idx), id=tab_id
                 )
                 await tabs.add_pane(new_pane)
             # Also switch to the tab if it is already open.
@@ -246,8 +234,8 @@ class MeshTerm(App):
             if not tabs.query(f"#{tab_id}"):
                 new_pane = TabPane(
                     f"{name}[@click=app.close_tab('{tab_id}')]×[/]",
-                    Contact_chat(self.client,public_key,name),
-                    id=tab_id
+                    Contact_chat(self.client, public_key, name),
+                    id=tab_id,
                 )
                 await tabs.add_pane(new_pane)
             # Also switch to the tab if it is already open.
@@ -260,9 +248,7 @@ class MeshTerm(App):
 
             if not tabs.query(f"#{tab_id}"):
                 new_pane = TabPane(
-                    f"{name}[@click=app.close_tab('{tab_id}')]×[/]",
-                    Repeater(self.client,public_key),
-                    id=tab_id
+                    f"{name}[@click=app.close_tab('{tab_id}')]×[/]", Repeater(self.client, public_key), id=tab_id
                 )
                 await tabs.add_pane(new_pane)
             # Also switch to the tab if it is already open.

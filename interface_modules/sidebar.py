@@ -53,12 +53,7 @@ class MeshSidebar(Vertical):
     def compose(self) -> ComposeResult:
         yield Button("Trace", id="trace", classes="button", compact=True)
         yield Button("Add Channel/Contact", id="add", classes="button", compact=True)
-        yield Input(
-            placeholder="Search",
-            id="search",
-            classes="input",
-            compact=True
-        )
+        yield Input(placeholder="Search", id="search", classes="input", compact=True)
         with VerticalScroll():
             # Favorites get their own always-visible section so they stay
             # reachable while the collapsible lists below are collapsed
@@ -72,11 +67,23 @@ class MeshSidebar(Vertical):
                 with Vertical(id="favorites-repeaters"):
                     yield Static("repeaters", id="favorites-repeaters-title")
                     yield SafeOptionList(id="favorite-repeaters")
-            with Collapsible(title="channels", id="channels-collapse", collapsed=False,):
+            with Collapsible(
+                title="channels",
+                id="channels-collapse",
+                collapsed=False,
+            ):
                 yield SafeOptionList(id="channel-list")
-            with Collapsible(title="contacts", id="contacts-collapse", collapsed=True,):
+            with Collapsible(
+                title="contacts",
+                id="contacts-collapse",
+                collapsed=True,
+            ):
                 yield SafeOptionList(id="contact-list")
-            with Collapsible(title="repeaters", id="repeaters-collapse", collapsed=True,):
+            with Collapsible(
+                title="repeaters",
+                id="repeaters-collapse",
+                collapsed=True,
+            ):
                 yield SafeOptionList(id="repeater-list")
 
     def on_mount(self) -> None:
@@ -88,9 +95,7 @@ class MeshSidebar(Vertical):
             pass
         # Immediate first render, plus instant refresh on connect/disconnect.
         self.client.add_status_listener(self._on_status)
-        self.run_worker(
-            self._refresh_from_status(), group="sidebar_status", exclusive=True
-        )
+        self.run_worker(self._refresh_from_status(), group="sidebar_status", exclusive=True)
         # Keep the lists fresh between status changes: channels/unread badges
         # change when messages arrive, contacts/repeaters after adverts.
         self.set_interval(3.0, self.render_channels)
@@ -103,9 +108,7 @@ class MeshSidebar(Vertical):
     def _on_status(self, status, message) -> None:
         """Radio connection changed: refresh lists immediately."""
         if status in ("connected", "disconnected"):
-            self.run_worker(
-                self._refresh_from_status(), group="sidebar_status", exclusive=True
-            )
+            self.run_worker(self._refresh_from_status(), group="sidebar_status", exclusive=True)
 
     async def _refresh_from_status(self) -> None:
         await self.render_channels()
@@ -211,10 +214,8 @@ class MeshSidebar(Vertical):
                 favorite_contacts = []
                 favorite_repeaters = []
                 for contact in sorted(
-                    self.client.contacts.values(),
-                    key=lambda c: c.get("last_advert", 0),
-                    reverse=True
-                    ):
+                    self.client.contacts.values(), key=lambda c: c.get("last_advert", 0), reverse=True
+                ):
                     name = contact.get("adv_name") or "Unknown"
                     if not self._matches(name):
                         continue

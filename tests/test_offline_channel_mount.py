@@ -4,6 +4,7 @@ Channel_chat.on_mount used to call self.client.mc.commands.get_channel(...)
 unconditionally, which raised AttributeError when client.mc was None (the
 sidebar allows opening a channel tab immediately at startup).
 """
+
 import asyncio
 import os
 import sys
@@ -83,8 +84,7 @@ async def test_offline_mount():
         check("app still running offline", app.is_running)
         check("mounted without AttributeError", CHAN.is_mounted)
         check("echo listener registered", len(client._echo_listeners) == 1)
-        check("channel message listener registered",
-              len(client._channel_message_listeners.get(0, [])) == 1)
+        check("channel message listener registered", len(client._channel_message_listeners.get(0, [])) == 1)
         check("placeholder intact", CHAN.query("#placeholder"))
 
         # Radio connects later; the client's pipeline delivers to the tab.
@@ -92,19 +92,21 @@ async def test_offline_mount():
         client.connected = True
         app.query_one(TabbedContent).active = "chan_0"
         await pilot.pause()
-        await client.handle_channel_message(FakeEvent(
-            EventType.CHANNEL_MSG_RECV,
-            {"channel_idx": 0, "text": "Bob: hi", "sender_timestamp": 1},
-        ))
+        await client.handle_channel_message(
+            FakeEvent(
+                EventType.CHANNEL_MSG_RECV,
+                {"channel_idx": 0, "text": "Bob: hi", "sender_timestamp": 1},
+            )
+        )
         for _ in range(5):
             await pilot.pause()
         texts = [str(lbl.render()) for lbl in CHAN.query("#messages > *")]
         check("message rendered after late connect", any("Bob: hi" in t for t in texts))
 
         CHAN.on_unmount()
-        check("cleaned up on unmount",
-              client._channel_message_listeners.get(0, []) == []
-              and client._echo_listeners == [])
+        check(
+            "cleaned up on unmount", client._channel_message_listeners.get(0, []) == [] and client._echo_listeners == []
+        )
 
 
 asyncio.run(test_offline_mount())

@@ -34,17 +34,17 @@ from .widgets import SectionCollapsible
 #
 #   renderer dashboard method name that renders the fetched data
 SECTION_SPECS = {
-    "status":    ("table",  ("client", "repeater_status"),     "_render_status"),
-    "telemetry": ("table",  ("client", "repeater_telemetry"),  "_render_telemetry"),
-    "radio":     ("table",  ("self",   "_fetch_radio_cli"),    "_render_radio"),
-    "acl":       ("table",  ("client", "repeater_acl"),        "_render_acl"),
+    "status": ("table", ("client", "repeater_status"), "_render_status"),
+    "telemetry": ("table", ("client", "repeater_telemetry"), "_render_telemetry"),
+    "radio": ("table", ("self", "_fetch_radio_cli"), "_render_radio"),
+    "acl": ("table", ("client", "repeater_acl"), "_render_acl"),
     # The binary regions request only returns a flat CSV of flood-allowed
     # names — no hierarchy, no flags. The remote CLI "region" command
     # returns the full indented tree with F (flood-allowed) markers, so
     # use that instead.
-    "regions":   ("static", ("cli",    "region"),              "_render_regions"),
-    "neighbors": ("table",  ("client", "repeater_neighbours"), "_render_neighbors"),
-    "owner":     ("table",  ("client", "repeater_owner_info"), "_render_owner"),
+    "regions": ("static", ("cli", "region"), "_render_regions"),
+    "neighbors": ("table", ("client", "repeater_neighbours"), "_render_neighbors"),
+    "owner": ("table", ("client", "repeater_owner_info"), "_render_owner"),
 }
 
 
@@ -145,7 +145,7 @@ class RepeaterDashboard(SectionRenderers, RadioMixin, TraceMixin, ConsoleMixin, 
     async def _delete_repeater_flow(self) -> None:
         result = await self.app.push_screen_wait(
             ConfirmDialog(
-                f"Delete repeater \"{self.repeater.repeater_name}\"?",
+                f'Delete repeater "{self.repeater.repeater_name}"?',
                 checkbox_label="Also delete repeater history",
             )
         )
@@ -170,9 +170,7 @@ class RepeaterDashboard(SectionRenderers, RadioMixin, TraceMixin, ConsoleMixin, 
             if delete_history:
                 store.delete_history(KIND_CONTACT, key)
             store.remove_favorite(KIND_CONTACT, key)
-        self.repeater.client.remembered_passwords.pop(
-            self.repeater.public_key, None
-        )
+        self.repeater.client.remembered_passwords.pop(self.repeater.public_key, None)
 
         # Close this tab and refresh the sidebar list right away.
         await self.app.action_close_tab(f"repeater_{self.repeater.public_key}")

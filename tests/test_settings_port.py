@@ -2,6 +2,7 @@
 
 Run standalone: python tests/test_settings_port.py
 """
+
 import asyncio
 import json
 import os
@@ -73,14 +74,12 @@ async def main():
             check("PortPicker opened", isinstance(app.screen, PortPicker))
 
             from textual.widgets import OptionList
+
             options = app.screen.query_one("#port-options", OptionList)
-            listed = [options.get_option_at_index(i).prompt
-                      for i in range(options.option_count)]
-            check("ttyS* filtered out",
-                  listed == ["/dev/ttyACM0", "/dev/ttyUSB0"])
+            listed = [options.get_option_at_index(i).prompt for i in range(options.option_count)]
+            check("ttyS* filtered out", listed == ["/dev/ttyACM0", "/dev/ttyUSB0"])
             check("current port listed first", listed[0] == "/dev/ttyACM0")
-            check("current port highlighted",
-                  options.highlighted == 0)
+            check("current port highlighted", options.highlighted == 0)
 
             # --- Select a different port (cursor down + enter) ---
             options.action_cursor_down()
@@ -89,8 +88,7 @@ async def main():
             await pilot.pause()
             await pilot.pause()
             await pilot.pause()
-            check("picker closed after selection",
-                  not isinstance(app.screen, PortPicker))
+            check("picker closed after selection", not isinstance(app.screen, PortPicker))
             check("input updated", port_input.value == "/dev/ttyUSB0")
             check("client.port updated", client.port == "/dev/ttyUSB0")
             check("config.json written", os.path.exists(tmp_config))
@@ -106,10 +104,8 @@ async def main():
             await pilot.pause()
             check("picker reopened", isinstance(app.screen, PortPicker))
             options = app.screen.query_one("#port-options", OptionList)
-            listed = [options.get_option_at_index(i).prompt
-                      for i in range(options.option_count)]
-            check("undetected current port first",
-                  listed == ["/dev/ttyUSB9", "/dev/ttyACM0", "/dev/ttyUSB0"])
+            listed = [options.get_option_at_index(i).prompt for i in range(options.option_count)]
+            check("undetected current port first", listed == ["/dev/ttyUSB9", "/dev/ttyACM0", "/dev/ttyUSB0"])
 
             # --- Escape cancels without changes ---
             await pilot.press("escape")
@@ -117,8 +113,7 @@ async def main():
             await pilot.pause()
             check("escape closes picker", not isinstance(app.screen, PortPicker))
             check("port unchanged after cancel", client.port == "/dev/ttyUSB9")
-            check("input unchanged after cancel",
-                  port_input.value == "/dev/ttyUSB0")
+            check("input unchanged after cancel", port_input.value == "/dev/ttyUSB0")
 
         print(f"\n{passed}/{passed} checks passed")
     finally:

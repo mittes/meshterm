@@ -3,6 +3,7 @@
 log_exception logs at WARNING so failures (reconnect storms, etc.) are
 visible in meshterm_errors.log during normal operation — never on stderr.
 """
+
 import logging
 import os
 import sys
@@ -58,10 +59,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         had_handler = any(isinstance(h, RotatingFileHandler) for h in _LOG.handlers)
         if had_handler:
-            _LOG.handlers = [
-                h for h in _LOG.handlers
-                if not isinstance(h, RotatingFileHandler)
-            ]
+            _LOG.handlers = [h for h in _LOG.handlers if not isinstance(h, RotatingFileHandler)]
         init_error_log(tmp)
         init_error_log(tmp)  # idempotent: exactly one RotatingFileHandler
         rh = [h for h in _LOG.handlers if isinstance(h, RotatingFileHandler)]

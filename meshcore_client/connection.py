@@ -104,44 +104,24 @@ class ConnectionMixin:
         loop = asyncio.get_running_loop()
 
         while self.running:
-
             # Connect if disconnected
             if self.mc is None:
-
                 self.notify("connecting", "Connecting...")
 
                 try:
                     self.mc = await self._create_connection()
 
-                    self.mc.subscribe(
-                        EventType.DISCONNECTED,
-                        self.handle_disconnect
-                    )
+                    self.mc.subscribe(EventType.DISCONNECTED, self.handle_disconnect)
 
-                    self.mc.subscribe(
-                        EventType.CHANNEL_MSG_RECV,
-                        self.handle_channel_message
-                    )
+                    self.mc.subscribe(EventType.CHANNEL_MSG_RECV, self.handle_channel_message)
 
-                    self.mc.subscribe(
-                        EventType.CONTACT_MSG_RECV,
-                        self.handle_contact_message
-                    )
+                    self.mc.subscribe(EventType.CONTACT_MSG_RECV, self.handle_contact_message)
 
-                    self.mc.subscribe(
-                        EventType.ACK,
-                        self.handle_ack_event
-                    )
+                    self.mc.subscribe(EventType.ACK, self.handle_ack_event)
 
-                    self.mc.subscribe(
-                        EventType.RX_LOG_DATA,
-                        self.handle_rx_log_event
-                    )
+                    self.mc.subscribe(EventType.RX_LOG_DATA, self.handle_rx_log_event)
 
-                    self.mc.subscribe(
-                        EventType.TRACE_DATA,
-                        self.handle_trace_event
-                    )
+                    self.mc.subscribe(EventType.TRACE_DATA, self.handle_trace_event)
 
                     # Needed so RX_LOG_DATA carries decrypted channel
                     # messages (message/msg_hash/sender_timestamp), which
@@ -162,8 +142,7 @@ class ConnectionMixin:
                         drained += 1
                     else:
                         logger.warning(
-                            "message drain hit the %d-message cap; "
-                            "continuing with connect anyway",
+                            "message drain hit the %d-message cap; continuing with connect anyway",
                             _MAX_DRAIN_MSGS,
                         )
 
@@ -197,9 +176,7 @@ class ConnectionMixin:
 
                     self.notify("connected", "Radio connected")
 
-                    next_heartbeat = (
-                        loop.time() + self.heartbeat_interval
-                    )
+                    next_heartbeat = loop.time() + self.heartbeat_interval
 
                 except Exception as e:
                     log_exception("connection.ConnectionMixin.connection_loop", e)
@@ -239,20 +216,14 @@ class ConnectionMixin:
 
                 # Heartbeat timer
                 if loop.time() >= next_heartbeat:
-
                     self.notify("checking", "Checking radio...")
 
                     # Send heartbeat and wait for response
-                    result = await asyncio.wait_for(
-                        mc.commands.get_bat(),
-                        timeout=self.heartbeat_timeout
-                    )
+                    result = await asyncio.wait_for(mc.commands.get_bat(), timeout=self.heartbeat_timeout)
 
                     # Check heartbeat response
                     if result.type == EventType.ERROR:
-                        raise ConnectionError(
-                            f"Heartbeat failed: {result.payload}"
-                        )
+                        raise ConnectionError(f"Heartbeat failed: {result.payload}")
 
                     if self.disconnected_event or not mc.is_connected:
                         raise ConnectionError("Radio disconnected")
@@ -260,9 +231,7 @@ class ConnectionMixin:
                     self.notify("connected", "Radio OK - Heartbeat OK")
                     self.node_bat = result.payload
 
-                    next_heartbeat = (
-                        loop.time() + self.heartbeat_interval
-                    )
+                    next_heartbeat = loop.time() + self.heartbeat_interval
 
             except asyncio.CancelledError:
                 raise
@@ -291,7 +260,7 @@ class ConnectionMixin:
     async def handle_disconnect(self, event):
         self.disconnected_event = True
 
-    async def disconnect(self,shutdown=False):
+    async def disconnect(self, shutdown=False):
 
         self.running = False
 

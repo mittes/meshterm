@@ -1,4 +1,5 @@
 """Snabbtest: tooltips på action-knappar (favorit, spara, radera)."""
+
 import asyncio
 import os
 import shutil
@@ -30,11 +31,13 @@ class FakeResponse:
 
 class FakeCommands:
     async def get_channel(self, idx):
-        return FakeResponse({
-            "channel_idx": idx,
-            "channel_name": "TestKanalen",
-            "channel_secret": SECRET,
-        })
+        return FakeResponse(
+            {
+                "channel_idx": idx,
+                "channel_name": "TestKanalen",
+                "channel_secret": SECRET,
+            }
+        )
 
 
 class FakeMC:

@@ -122,7 +122,7 @@ class MessageMixin:
     def pop_contact_messages(self, pubkey_prefix):
         return self.contacts_messages.pop(pubkey_prefix, [])
 
-    async def send_message_channel(self,channel_idx,message,scope=None):
+    async def send_message_channel(self, channel_idx, message, scope=None):
         if self.mc is None or not self.connected:
             return False
         # Send with our own timestamp so the echo counter can compute the
@@ -137,9 +137,7 @@ class MessageMixin:
         try:
             if scope:
                 await self.mc.commands.set_flood_scope(scope)
-            result = await self.mc.commands.send_chan_msg(
-                channel_idx, message, timestamp=ts
-            )
+            result = await self.mc.commands.send_chan_msg(channel_idx, message, timestamp=ts)
         finally:
             if scope:
                 try:
@@ -174,7 +172,7 @@ class MessageMixin:
                         await asyncio.to_thread(self.store.flush_history)
         return self._echo_msg_hash(ts, message)
 
-    async def send_message_contact(self,public_key,message):
+    async def send_message_contact(self, public_key, message):
         """Send a direct message.
 
         Returns (ok, expected_ack_hex, suggested_timeout_ms). expected_ack
@@ -183,7 +181,7 @@ class MessageMixin:
         """
         if self.mc is None or not self.connected:
             return (False, None, 0)
-        result = await self.mc.commands.send_msg(public_key,message)
+        result = await self.mc.commands.send_msg(public_key, message)
 
         if result.type == EventType.ERROR:
             return (False, None, 0)

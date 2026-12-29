@@ -37,27 +37,23 @@ class SectionRenderers:
         sep = self._sep_row()
         rows = [
             ("Battery", f"{data.get('bat') / 1000:.2f} V"),
-            ("Uptime", _fmt_timeago(data.get('uptime'))),
-            ("Airtime TX", _fmt_airtime(data.get('airtime'))),
-            ("Airtime RX", _fmt_airtime(data.get('rx_airtime'))),
+            ("Uptime", _fmt_timeago(data.get("uptime"))),
+            ("Airtime TX", _fmt_airtime(data.get("airtime"))),
+            ("Airtime RX", _fmt_airtime(data.get("rx_airtime"))),
             (sep, ""),
             ("Noise floor", f"{data.get('noise_floor')} dBm"),
             ("Last RSSI", f"{data.get('last_rssi')} dBm"),
             ("Last SNR", f"{data.get('last_snr')} dB"),
             (sep, ""),
-            ("RX/TX", f"{_fmt_num(data.get('nb_recv'))} recv / "
-                      f"{_fmt_num(data.get('nb_sent'))} sent"),
-            ("Flood RX/TX", f"{_fmt_num(data.get('recv_flood'))} / "
-                            f"{_fmt_num(data.get('sent_flood'))}"),
-            ("Direct RX/TX", f"{_fmt_num(data.get('recv_direct'))} / "
-                             f"{_fmt_num(data.get('sent_direct'))}"),
-            ("Dups", f"{_fmt_num(data.get('direct_dups'))} direct / "
-                     f"{_fmt_num(data.get('flood_dups'))} flood"),
+            ("RX/TX", f"{_fmt_num(data.get('nb_recv'))} recv / {_fmt_num(data.get('nb_sent'))} sent"),
+            ("Flood RX/TX", f"{_fmt_num(data.get('recv_flood'))} / {_fmt_num(data.get('sent_flood'))}"),
+            ("Direct RX/TX", f"{_fmt_num(data.get('recv_direct'))} / {_fmt_num(data.get('sent_direct'))}"),
+            ("Dups", f"{_fmt_num(data.get('direct_dups'))} direct / {_fmt_num(data.get('flood_dups'))} flood"),
         ]
         if data.get("recv_errors") is not None:
-            errors = data.get('recv_errors')
+            errors = data.get("recv_errors")
             # Errors as a share of the received packets
-            nb_recv = data.get('nb_recv') or 0
+            nb_recv = data.get("nb_recv") or 0
             pct = f" ({errors / nb_recv * 100:.0f}%)" if nb_recv else ""
             rows.append(("RX errors", f"{_fmt_num(errors)}{pct}"))
 
@@ -142,8 +138,8 @@ class SectionRenderers:
             flag = ""
             m = re.search(r"(?:\s|\[)F\]?$", line)
             if m:
-                flag = line[m.start():].strip()  # "F" or "[F]"
-                line = line[:m.start()].rstrip()
+                flag = line[m.start() :].strip()  # "F" or "[F]"
+                line = line[: m.start()].rstrip()
             home = ""
             if line.endswith("^"):
                 home = "^"
@@ -179,9 +175,7 @@ class SectionRenderers:
             for i, node in enumerate(nodes):
                 last = i == len(nodes) - 1
                 lines.append(prefix + ("└─ " if last else "├─ ") + node["label"])
-                lines.extend(
-                    render(node["children"], prefix + ("   " if last else "│  "))
-                )
+                lines.extend(render(node["children"], prefix + ("   " if last else "│  ")))
             return lines
 
         out = []
@@ -219,11 +213,7 @@ class SectionRenderers:
             snr = n.get("snr", "?")
             secs_ago = n.get("secs_ago", "?")
 
-            table.add_row(
-                name,
-                str(snr),
-                Text(_fmt_timeago(secs_ago), justify="right")
-            )
+            table.add_row(name, str(snr), Text(_fmt_timeago(secs_ago), justify="right"))
 
         if not neighbours:
             table.add_row("No neighbors found", "-", Text("-", justify="right"))

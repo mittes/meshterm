@@ -89,8 +89,7 @@ async def main():
         check("fetch column present", "⟳" in joined)
         check(
             "opening the section sends one cli call per entry, in order",
-            [c for (_p, c) in client.cli_calls]
-            == [cmd for (_l, cmd) in RADIO_CLI_COMMANDS],
+            [c for (_p, c) in client.cli_calls] == [cmd for (_l, cmd) in RADIO_CLI_COMMANDS],
         )
         check(
             "cli calls target repeater pubkey",

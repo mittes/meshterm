@@ -1,4 +1,5 @@
 """Headless smoke test for the Settings device info table."""
+
 import asyncio
 import os
 import sys
@@ -22,6 +23,7 @@ async def main():
 
         # Locate the Settings screen
         from screens.Settings import Settings as SettingsScreen
+
         settings = app.query_one(SettingsScreen)
         assert settings is not None
 
@@ -52,8 +54,7 @@ async def main():
 
         # One row per field (9 fields in the test payload; header excluded)
         assert table.row_count == 9, f"expected 9 rows, got {table.row_count}"
-        cells = {(str(table.get_cell_at((r, 0))), str(table.get_cell_at((r, 1))))
-                 for r in range(table.row_count)}
+        cells = {(str(table.get_cell_at((r, 0))), str(table.get_cell_at((r, 1)))) for r in range(table.row_count)}
         for expected in (
             ("Model", "T1000-E"),
             ("Max channels", "8"),

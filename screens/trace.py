@@ -107,10 +107,7 @@ class Trace(Vertical):
         await container.remove_children()
 
         if not self.selected:
-            await container.mount(
-                Static("Click contacts on the left to build the path.",
-                       classes="trace_hint")
-            )
+            await container.mount(Static("Click contacts on the left to build the path.", classes="trace_hint"))
             return
 
         rows = []
@@ -159,8 +156,7 @@ class Trace(Vertical):
     @on(Button.Pressed, "#trace_start")
     async def start_trace(self, event: Button.Pressed) -> None:
         if not self.selected:
-            self.query_one("#trace_results", RichLog).write(
-                "[dim]Select at least one repeater first.[/dim]")
+            self.query_one("#trace_results", RichLog).write("[dim]Select at least one repeater first.[/dim]")
             return
 
         results = self.query_one("#trace_results", RichLog)
@@ -173,8 +169,7 @@ class Trace(Vertical):
             return
 
         self._pending_tag = tag
-        wait_s = max(self._min_timeout_s,
-                     (suggested_timeout or 0) / 1000.0 + self._timeout_grace_s)
+        wait_s = max(self._min_timeout_s, (suggested_timeout or 0) / 1000.0 + self._timeout_grace_s)
         self._schedule_timeout(wait_s)
 
     # ---------------------------------------------------------------- result
@@ -182,8 +177,7 @@ class Trace(Vertical):
     def _schedule_timeout(self, seconds: float) -> None:
         if self._timeout_timer is not None:
             self._timeout_timer.stop()
-        self._timeout_timer = self.set_interval(
-            seconds, self._on_timeout, repeat=False)
+        self._timeout_timer = self.set_interval(seconds, self._on_timeout, repeat=False)
 
     def _on_timeout(self) -> None:
         self._timeout_timer = None
@@ -191,7 +185,8 @@ class Trace(Vertical):
             return
         self._pending_tag = None
         self.query_one("#trace_results", RichLog).write(
-            "[yellow]No response — the last repeater may be out of range.[/yellow]")
+            "[yellow]No response — the last repeater may be out of range.[/yellow]"
+        )
 
     def _on_trace_result(self, tag, result) -> None:
         """Listener callback; runs in the same asyncio loop as the UI."""
@@ -213,8 +208,11 @@ class Trace(Vertical):
         final = path[-1] if path else {}
 
         for i, hop in enumerate(hops, start=1):
-            hop_hash = (hop.get("hash") or b"").hex() if isinstance(
-                hop.get("hash"), (bytes, bytearray)) else str(hop.get("hash") or "")
+            hop_hash = (
+                (hop.get("hash") or b"").hex()
+                if isinstance(hop.get("hash"), (bytes, bytearray))
+                else str(hop.get("hash") or "")
+            )
             name = self._name_for_hash(hop_hash)
             snr = hop.get("snr")
             snr_txt = f"{snr:+.1f} dB" if isinstance(snr, (int, float)) else "?"

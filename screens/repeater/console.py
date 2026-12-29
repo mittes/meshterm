@@ -41,11 +41,7 @@ class ConsoleInput(Input):
         if not self._history:
             return
         self._hist_pos = min(len(self._history), self._hist_pos + 1)
-        self.value = (
-            self._history[self._hist_pos]
-            if self._hist_pos < len(self._history)
-            else ""
-        )
+        self.value = self._history[self._hist_pos] if self._hist_pos < len(self._history) else ""
 
 
 class ConsoleMixin:
@@ -64,9 +60,7 @@ class ConsoleMixin:
         ):
             for row_start in range(0, len(QUICK_COMMANDS), QUICK_ROWS_PER_ROW):
                 with Horizontal(classes="rep_quick_row"):
-                    for i, (label, _command) in enumerate(
-                        QUICK_COMMANDS[row_start : row_start + QUICK_ROWS_PER_ROW]
-                    ):
+                    for i, (label, _command) in enumerate(QUICK_COMMANDS[row_start : row_start + QUICK_ROWS_PER_ROW]):
                         yield Button(
                             label,
                             compact=True,
@@ -99,9 +93,7 @@ class ConsoleMixin:
                 min_width=0,
             )
             with Horizontal(id="rep_console_row"):
-                yield ConsoleInput(
-                    placeholder="Command...", id="rep_console_input", compact=True
-                )
+                yield ConsoleInput(placeholder="Command...", id="rep_console_input", compact=True)
                 yield Button("Send", compact=True, id="rep_console_send")
 
     async def _quick_command_pressed(self, index):
@@ -131,9 +123,7 @@ class ConsoleMixin:
             pass
 
     def _set_console_enabled(self, enabled):
-        for widget in self.query(
-            "#rep_console_input, #rep_console_send, #rep_sec_quick Button"
-        ):
+        for widget in self.query("#rep_console_input, #rep_console_send, #rep_sec_quick Button"):
             widget.disabled = not enabled
 
     async def _console_send(self):
@@ -183,12 +173,9 @@ class ConsoleMixin:
         if reply is None:
             self._console_line(
                 "!",
-                "[red]No reply — timeout. The session may have expired; "
-                "log in again.[/red]",
+                "[red]No reply — timeout. The session may have expired; log in again.[/red]",
             )
             self._set_hint("console", "[red]No reply[/red]")
         else:
             self._console_line("<", escape(reply))
-            self._set_hint(
-                "console", f"[dim]Updated {time.strftime('%H:%M:%S')}[/dim]"
-            )
+            self._set_hint("console", f"[dim]Updated {time.strftime('%H:%M:%S')}[/dim]")

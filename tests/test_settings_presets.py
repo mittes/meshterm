@@ -3,6 +3,7 @@
 The network fetch is mocked so the test is hermetic.
 Run standalone: python tests/test_settings_presets.py
 """
+
 import asyncio
 import os
 import sys
@@ -67,31 +68,26 @@ async def main():
             check("prompt updated after load", select.prompt == "Choose a preset")
             real_options = [o for o in select._options if o[1] is not Select.NULL]
             check("two options loaded", len(real_options) == 2)
-            check("option shows title + details",
-                  "Testland (Narrow)" in str(real_options[0][0])
-                  and "869.525MHz" in str(real_options[0][0]))
+            check(
+                "option shows title + details",
+                "Testland (Narrow)" in str(real_options[0][0]) and "869.525MHz" in str(real_options[0][0]),
+            )
 
             # Select the first preset -> fields are filled
             select.value = 0
             await pilot.pause()
             await pilot.pause()
-            check("frequency filled",
-                  settings.query_one("#par_freq").value == "869.525")
-            check("spreading factor filled",
-                  settings.query_one("#par_sf").value == "9")
-            check("bandwidth filled",
-                  settings.query_one("#par_bw").value == "125")
-            check("coding rate filled",
-                  settings.query_one("#par_cr").value == "5")
+            check("frequency filled", settings.query_one("#par_freq").value == "869.525")
+            check("spreading factor filled", settings.query_one("#par_sf").value == "9")
+            check("bandwidth filled", settings.query_one("#par_bw").value == "125")
+            check("coding rate filled", settings.query_one("#par_cr").value == "5")
 
             # Select the second preset -> fields overwritten
             select.value = 1
             await pilot.pause()
             await pilot.pause()
-            check("frequency updated on second preset",
-                  settings.query_one("#par_freq").value == "869.850")
-            check("spreading factor updated",
-                  settings.query_one("#par_sf").value == "7")
+            check("frequency updated on second preset", settings.query_one("#par_freq").value == "869.850")
+            check("spreading factor updated", settings.query_one("#par_sf").value == "7")
 
             # Regression: choosing the blank entry after a real selection
             # must not crash and must not alter the fields.
@@ -99,9 +95,10 @@ async def main():
             await pilot.pause()
             await pilot.pause()
             check("blank selection ignored (no crash)", True)
-            check("fields unchanged after blank selection",
-                  settings.query_one("#par_freq").value == "869.850"
-                  and settings.query_one("#par_sf").value == "7")
+            check(
+                "fields unchanged after blank selection",
+                settings.query_one("#par_freq").value == "869.850" and settings.query_one("#par_sf").value == "7",
+            )
 
         # --- Offline path: _fetch_presets degrades to [] -> graceful UI ---
         settings_mod._fetch_presets = lambda: []
@@ -118,8 +115,7 @@ async def main():
             select = settings.query_one("#presets", Select)
             real_options = [o for o in select._options if o[1] is not Select.NULL]
             check("offline: no options", len(real_options) == 0)
-            check("offline: prompt says unavailable",
-                  select.prompt == "Presets unavailable")
+            check("offline: prompt says unavailable", select.prompt == "Presets unavailable")
 
         # --- Unit check: _fetch_presets swallows network errors ---
         import urllib.request

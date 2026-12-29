@@ -7,11 +7,14 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from storage import MAX_HISTORY, Store, channel_fingerprint, load_config
 
 ok = 0
+
+
 def check(name, cond):
     global ok
     assert cond, f"FAIL: {name}"
     ok += 1
     print(f"  ok {name}")
+
 
 with tempfile.TemporaryDirectory() as td:
     d = Path(td)
@@ -35,14 +38,22 @@ with tempfile.TemporaryDirectory() as td:
     check("favorites survive restart", s2.is_favorite("channel", fp) and s2.is_favorite("contact", "aabbccddeeff"))
 
     # history append + dedupe
-    s2.append_history("channel", fp, [
-        {"ts": 100, "dir": "in", "text": "hej"},
-        {"ts": 101, "dir": "out", "text": "hopp"},
-    ])
-    s2.append_history("channel", fp, [
-        {"ts": 100, "dir": "in", "text": "hej"},   # duplicate
-        {"ts": 102, "dir": "in", "text": "igen"},
-    ])
+    s2.append_history(
+        "channel",
+        fp,
+        [
+            {"ts": 100, "dir": "in", "text": "hej"},
+            {"ts": 101, "dir": "out", "text": "hopp"},
+        ],
+    )
+    s2.append_history(
+        "channel",
+        fp,
+        [
+            {"ts": 100, "dir": "in", "text": "hej"},  # duplicate
+            {"ts": 102, "dir": "in", "text": "igen"},
+        ],
+    )
     msgs = s2.load_history("channel", fp)
     check("dedupe works", len(msgs) == 3)
     check("order preserved", [m["text"] for m in msgs] == ["hej", "hopp", "igen"])

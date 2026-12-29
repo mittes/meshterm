@@ -7,6 +7,7 @@ Covers:
   - restart with a fresh Store: star, history messages and toggle state restored
   - delete WITHOUT checkbox keeps history; delete WITH checkbox wipes it
 """
+
 import asyncio
 import json
 import os
@@ -41,11 +42,13 @@ class FakeResponse:
 class FakeCommands:
     async def get_channel(self, idx):
         secret = {3: SECRET_3, 4: SECRET_4}.get(idx, b"")
-        return FakeResponse({
-            "channel_idx": idx,
-            "channel_name": {3: "TestKanalen", 4: "Annat"}.get(idx, "X"),
-            "channel_secret": secret,
-        })
+        return FakeResponse(
+            {
+                "channel_idx": idx,
+                "channel_name": {3: "TestKanalen", 4: "Annat"}.get(idx, "X"),
+                "channel_secret": secret,
+            }
+        )
 
 
 class FakeMC:
@@ -183,10 +186,14 @@ async def main():
         check("save toggle back to ON", "ON" in str(app.query_one("#channel_3 #actionSaveHistory").render()))
 
         # --- 4. History appended (as the client hooks would) + flushed ---
-        store.append_history(KIND_CHANNEL, FP_3, [
-            {"ts": 1000, "dir": "in", "text": "Hej från phase 1"},
-            {"ts": 1001, "dir": "out", "text": "Svar från phase 1"},
-        ])
+        store.append_history(
+            KIND_CHANNEL,
+            FP_3,
+            [
+                {"ts": 1000, "dir": "in", "text": "Hej från phase 1"},
+                {"ts": 1001, "dir": "out", "text": "Svar från phase 1"},
+            ],
+        )
         store.flush_history()
         hist_file = data_dir / "messages" / f"ch_{FP_3}.json"
         check("history file written", hist_file.exists())
@@ -228,8 +235,11 @@ async def main():
         texts = label_texts(app2.query_one("#channel_3 #messages"))
         check("history msg 1 restored", any("Hej från phase 1" in t for t in texts))
         check("history msg 2 restored", any("Svar från phase 1" in t for t in texts))
-        own = [lbl for lbl in app2.query_one("#channel_3 #messages").query(Label)
-               if "chat_own" in lbl.classes and "Svar från phase 1" in str(lbl.render())]
+        own = [
+            lbl
+            for lbl in app2.query_one("#channel_3 #messages").query(Label)
+            if "chat_own" in lbl.classes and "Svar från phase 1" in str(lbl.render())
+        ]
         check("own msg keeps chat_own class", len(own) == 1)
 
         # --- 6. Delete WITH checkbox wipes history + favorite ---

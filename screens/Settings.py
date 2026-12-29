@@ -1,4 +1,3 @@
-
 import asyncio
 import hashlib
 import json
@@ -21,6 +20,7 @@ from screens.port_picker import PortPicker
 from storage import KIND_CHANNEL, KIND_CONTACT, channel_fingerprint, update_config
 
 PRESETS_URL = "https://api.meshcore.nz/api/v1/config"
+
 
 def _fetch_presets() -> list[dict]:
     """Community-suggested regional radio presets, fetched live from the
@@ -45,6 +45,7 @@ def _fetch_presets() -> list[dict]:
         log_exception("Settings._fetch_presets", exc)
         return []
 
+
 def _port_options() -> list[str]:
     """Detected serial ports, excluding virtual /dev/ttyS* ports."""
     ports = []
@@ -59,6 +60,7 @@ def _port_options() -> list[str]:
         pass
     return sorted(ports)
 
+
 def _generate_expanded_key() -> str:
     """Generates a private key in MeshCore's expanded format (128 hex chars).
     The format is orlp/ed25519: SHA-512(seed) with clamping of the scalar
@@ -68,9 +70,7 @@ def _generate_expanded_key() -> str:
     """
     for _ in range(10):
         seed = secrets.token_bytes(32)
-        pub = Ed25519PrivateKey.from_private_bytes(seed).public_key().public_bytes(
-            Encoding.Raw, PublicFormat.Raw
-        )
+        pub = Ed25519PrivateKey.from_private_bytes(seed).public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
         if pub[0] in (0x00, 0xFF):
             continue
         h = bytearray(hashlib.sha512(seed).digest())
@@ -80,8 +80,8 @@ def _generate_expanded_key() -> str:
         return bytes(h).hex()
     raise RuntimeError("could not generate a valid private key")
 
-class Settings(VerticalScroll):
 
+class Settings(VerticalScroll):
     def __init__(self, client):
         super().__init__()
         self.client = client
@@ -110,13 +110,14 @@ class Settings(VerticalScroll):
             id="tcp_fields",
         )
         yield Horizontal(
-            Input(getattr(self.client, "bt_address", "") or "", placeholder="MAC address",
-                  id="bt_address", compact=True),
+            Input(
+                getattr(self.client, "bt_address", "") or "", placeholder="MAC address", id="bt_address", compact=True
+            ),
             Button("Scan…", id="ble_scan", compact=True),
             Input(getattr(self.client, "bt_pin", "") or "", placeholder="PIN (optional)", id="bt_pin", compact=True),
             id="ble_fields",
         )
-        if(self.client.connected):
+        if self.client.connected:
             yield Button("Disconnect", id="disconnect", classes="button", compact=True)
         else:
             yield Button("Connect", id="disconnect", classes="button", compact=True)
@@ -127,19 +128,39 @@ class Settings(VerticalScroll):
 
         yield Label("Public Key")
         yield Horizontal(
-            Input(self.client.node_info.get("public_key"), id="par_pubkey", classes="fullWidth",
-                  compact=True, disabled=True),
+            Input(
+                self.client.node_info.get("public_key"),
+                id="par_pubkey",
+                classes="fullWidth",
+                compact=True,
+                disabled=True,
+            ),
             Button("Copy", id="copy_pubkey", compact=True),
         )
         yield Label("Set Private Key")
         yield Input(placeholder="128-character hex private key", id="par_private", classes="fullWidth", compact=True)
         yield Label("")
-        yield Button("Set private and reboot", id="Save_private", classes="button", compact=True,
-                     disabled=not self.client.connected)
-        yield Button("generate random private and reboot", id="generate_private", classes="button",
-                     compact=True, disabled=not self.client.connected)
-        yield Button("export private key to clipboard", id="export_private", classes="button",
-                     compact=True, disabled=not self.client.connected)
+        yield Button(
+            "Set private and reboot",
+            id="Save_private",
+            classes="button",
+            compact=True,
+            disabled=not self.client.connected,
+        )
+        yield Button(
+            "generate random private and reboot",
+            id="generate_private",
+            classes="button",
+            compact=True,
+            disabled=not self.client.connected,
+        )
+        yield Button(
+            "export private key to clipboard",
+            id="export_private",
+            classes="button",
+            compact=True,
+            disabled=not self.client.connected,
+        )
         yield Label("")
 
         # Radio Parameters and Device Info sit side by side.
@@ -173,8 +194,9 @@ class Settings(VerticalScroll):
                         Input(str(self.client.node_info.get("radio_cr")), id="par_cr", compact=True),
                         Label(""),
                         Label("Max TX Power"),
-                        Input(str(self.client.node_info.get("max_tx_power")), id="par_maxTX",
-                              compact=True, disabled=True),
+                        Input(
+                            str(self.client.node_info.get("max_tx_power")), id="par_maxTX", compact=True, disabled=True
+                        ),
                         Label(""),
                         classes="parameter_column",
                     ),
@@ -217,10 +239,15 @@ class Settings(VerticalScroll):
             Vertical(
                 Label("[b]Device Info[/b]"),
                 Rule(),
-                DataTable(id="device_info_table",cursor_type="none"),
+                DataTable(id="device_info_table", cursor_type="none"),
                 Label(""),
-                Button("Refresh", id="refresh_device_info", classes="button", compact=True,
-                       disabled=not self.client.connected),
+                Button(
+                    "Refresh",
+                    id="refresh_device_info",
+                    classes="button",
+                    compact=True,
+                    disabled=not self.client.connected,
+                ),
                 classes="settings_column",
                 id="device_info",
             ),
@@ -252,9 +279,7 @@ class Settings(VerticalScroll):
     def _on_status(self, status, message) -> None:
         """Refresh radio-backed fields on connect or reconnect."""
         if status == "connected" and self.is_attached:
-            self.run_worker(
-                self._apply_radio_settings(), group="radio_settings", exclusive=True
-            )
+            self.run_worker(self._apply_radio_settings(), group="radio_settings", exclusive=True)
 
     async def _apply_radio_settings(self) -> None:
         """Fill path hash, region scope and position with the values the radio
@@ -295,10 +320,7 @@ class Settings(VerticalScroll):
             select.set_options([])
             select.prompt = "Presets unavailable"
             return
-        options = [
-            (f"{p['title']} — {p['description']}", i)
-            for i, p in enumerate(presets)
-        ]
+        options = [(f"{p['title']} — {p['description']}", i) for i, p in enumerate(presets)]
         self._presets = presets
         select.set_options(options)
         select.prompt = "Choose a preset"
@@ -363,13 +385,13 @@ class Settings(VerticalScroll):
 
     @on(Button.Pressed, "#disconnect")
     async def disconnect(self, event: Button.Pressed) -> None:
-        if(self.client.connected):
+        if self.client.connected:
             await self.client.disconnect()
             if not (self.client.running):
                 event.button.label = "Connect"
         else:
             await self.client.start()
-            if(self.client.running):
+            if self.client.running:
                 event.button.label = "disconnect"
 
     @on(Input.Submitted, "#port")
@@ -452,9 +474,7 @@ class Settings(VerticalScroll):
 
     async def _ble_scan_flow(self) -> None:
         """Scan for MeshCore BLE devices; selection updates config.json."""
-        result = await self.app.push_screen_wait(
-            BlePicker(self.client.bt_address or "")
-        )
+        result = await self.app.push_screen_wait(BlePicker(self.client.bt_address or ""))
         if result:
             self.query_one("#bt_address", Input).value = result["address"]
             self.client.bt_address = result["address"]
@@ -617,10 +637,7 @@ class Settings(VerticalScroll):
             # Never echo the private key into a toast (visible in screenshots
             # and over textual-serve); offer it via the clipboard instead.
             self.app.copy_to_clipboard(key)
-            self.notify(
-                "[green]Key set - rebooting. Private key copied to clipboard "
-                "for backup[/green]"
-            )
+            self.notify("[green]Key set - rebooting. Private key copied to clipboard for backup[/green]")
         else:
             self.notify("[red]Failed to set key[/red]")
 
@@ -678,15 +695,10 @@ class Settings(VerticalScroll):
             self.notify("[green]No removed entries found.[/green]")
             return
 
-        lines = [
-            f"  • {'channel' if kind == KIND_CHANNEL else 'contact'} {key}"
-            for kind, key in orphans
-        ]
+        lines = [f"  • {'channel' if kind == KIND_CHANNEL else 'contact'} {key}" for kind, key in orphans]
         result = await self.app.push_screen_wait(
             ConfirmDialog(
-                "These saved entries do not match any channels/contacts:\n\n"
-                + "\n".join(lines)
-                + "\n\nDelete them?"
+                "These saved entries do not match any channels/contacts:\n\n" + "\n".join(lines) + "\n\nDelete them?"
             )
         )
         if not result:

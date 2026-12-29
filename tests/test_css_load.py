@@ -19,10 +19,13 @@ class T(App):
         f"{PROJ}/css/repeater.tcss",
         f"{PROJ}/css/addContact.tcss",
     ]
+
     def compose(self) -> ComposeResult:
         yield Button("Hover", compact=True, id="c")
+
     def on_mount(self):
         self.query_one("#c", Button).tooltip = "Tight tooltip"
+
 
 async def main():
     app = T()
@@ -35,5 +38,6 @@ async def main():
         print("display:", tt.display, "| padding:", tt.styles.padding)
         assert tt.display and tt.styles.padding.top == 0
         print("ALL OK — project CSS loads, tooltip tight and visible")
+
 
 asyncio.run(main())

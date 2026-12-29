@@ -1,4 +1,5 @@
 """Regression tests for P0.5: fresh channel/contact state and centralized lookups."""
+
 import asyncio
 import os
 import sys
@@ -66,16 +67,22 @@ async def test_channel_cache_rebuild():
     client.node_info = {"name": "Radio1"}
 
     # Reconnect to a radio with a different channel layout.
-    client.mc = FakeMC(FakeCommands({
-        0: {"channel_idx": 0, "channel_name": "New 0"},
-        1: {"channel_idx": 1, "channel_name": "New 1"},
-    }))
+    client.mc = FakeMC(
+        FakeCommands(
+            {
+                0: {"channel_idx": 0, "channel_name": "New 0"},
+                1: {"channel_idx": 1, "channel_name": "New 1"},
+            }
+        )
+    )
     await client.load_channels()
     check("stale channels dropped", 3 not in client.channels)
-    check("new channels loaded",
-          set(client.channels) == {0, 1}
-          and client.channels[0]["channel_name"] == "New 0"
-          and client.channels[1]["channel_name"] == "New 1")
+    check(
+        "new channels loaded",
+        set(client.channels) == {0, 1}
+        and client.channels[0]["channel_name"] == "New 0"
+        and client.channels[1]["channel_name"] == "New 1",
+    )
     check("unread buffers preserved", client.channels_messages[3] == [{"text": "unread"}])
 
     # Empty radio -> empty channel book.
@@ -112,16 +119,13 @@ async def test_centralized_contact_lookup():
     live = {"public_key": "bb" * 32, "adv_name": "Live Bob"}
     client.mc = FakeMC(FakeCommands({}), {"bb" * 32: live})
 
-    check("live mc book preferred",
-          client.get_contact_by_key_prefix("bb" * 6) == live)
+    check("live mc book preferred", client.get_contact_by_key_prefix("bb" * 6) == live)
     check("live name lookup", client.get_contact_by_name("Live Bob") == live)
-    check("contact_name uses centralized lookup",
-          client.contact_name("bb" * 6) == "Live Bob")
+    check("contact_name uses centralized lookup", client.contact_name("bb" * 6) == "Live Bob")
 
     # Disconnected / no mc: fall back to the cached snapshot.
     client.mc = None
-    check("fallback to cached prefix",
-          client.get_contact_by_key_prefix(pk[:12]) == snapshot[pk[:12]])
+    check("fallback to cached prefix", client.get_contact_by_key_prefix(pk[:12]) == snapshot[pk[:12]])
     check("fallback to cached name", client.get_contact_by_name("Alice") == snapshot[pk[:12]])
     check("contact_name offline", client.contact_name(pk[:12]) == "Alice")
     check("unknown prefix returns None", client.get_contact_by_key_prefix("ffff") is None)

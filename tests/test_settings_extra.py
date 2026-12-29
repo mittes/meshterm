@@ -1,5 +1,6 @@
 """Headless tests for the extra Settings fields: position, advert location
 sharing, path hash size, region scope and advert intervals."""
+
 import asyncio
 import os
 import sys
@@ -15,10 +16,12 @@ from screens.Settings import Settings as SettingsScreen
 
 def install_recorders(client, calls):
     """Replace every setting-writing client method with a recorder."""
+
     def make(name):
         async def fake(*args):
             calls.append((name,) + args)
             return True
+
         return fake
 
     client.save_radio_settings = make("save_radio_settings")
@@ -108,8 +111,7 @@ async def main():
         settings = app.query_one(SettingsScreen)
 
         # --- 1. All new widgets exist ---
-        for wid in ("#pos_source", "#pos_lat", "#pos_lon", "#pos_share",
-                    "#path_hash", "#region_scope"):
+        for wid in ("#pos_source", "#pos_lat", "#pos_lon", "#pos_share", "#path_hash", "#region_scope"):
             assert settings.query_one(wid) is not None, f"missing {wid}"
 
         # Checkbox reflects the current adv_loc_policy from SELF_INFO
@@ -160,8 +162,7 @@ async def main():
         app.clear_notifications()
         settings.query_one("#save_settings").press()
         await settle(pilot, calls, app)
-        assert names(calls) == ["save_radio_settings", "set_advert_location"], \
-            f"unexpected calls: {names(calls)}"
+        assert names(calls) == ["save_radio_settings", "set_advert_location"], f"unexpected calls: {names(calls)}"
 
         # --- 5. Validation rejects bad input without touching the radio ---
         calls.clear()

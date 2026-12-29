@@ -79,8 +79,7 @@ class EchoMixin:
             del self._echo_trackers[old_h]
             if old["count"] == 0:
                 _LOG.debug(
-                    "echo.evicted: chan %s msg_hash %08x dropped early "
-                    "(buffer full) with 0 echoes counted",
+                    "echo.evicted: chan %s msg_hash %08x dropped early (buffer full) with 0 echoes counted",
                     old["chan"],
                     old_h,
                 )

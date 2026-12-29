@@ -67,10 +67,10 @@ class MeshCoreClient(
         self._status_listeners = []
         self.task = None
 
-        self.node_info      = {}
-        self.node_bat       = {}
-        self.node_hashSize  = {}
-        self.device_info    = {}
+        self.node_info = {}
+        self.node_bat = {}
+        self.node_hashSize = {}
+        self.device_info = {}
 
         self.contacts = {}
         self.channels = {}
@@ -107,8 +107,8 @@ class MeshCoreClient(
         # event carrying only the 4-byte code returned as `expected_ack`
         # by send_msg. Futures are registered before send so an ACK that
         # arrives early is buffered instead of lost.
-        self._ack_futures = {}   # code -> asyncio.Future
-        self._ack_early = {}     # code -> (event, received_at) for early ACKs
+        self._ack_futures = {}  # code -> asyncio.Future
+        self._ack_early = {}  # code -> (event, received_at) for early ACKs
 
         # Echo tracking for channel (flood) messages: the radio gives no
         # repeat info on send, but every repeater echo we overhear arrives
@@ -117,7 +117,7 @@ class MeshCoreClient(
         # can compute that hash up front and count the echoes.
         # msg_hash -> {"chan": idx, "ts": int, "count": int, "deadline": float}
         self._echo_trackers = {}
-        self._echo_deadline_s = 120   # stop counting this long after send
+        self._echo_deadline_s = 120  # stop counting this long after send
         self._echo_max_trackers = 50
         # Listeners: (channel_idx, msg_hash, count) -> None. A list because
         # several channel tabs may be open at the same time.

@@ -32,24 +32,22 @@ class RepeaterMixin:
         if self.mc is None or not self.connected:
             logger.warning(
                 "login: aborting, not connected (mc=%s, connected=%s)",
-                self.mc is not None, self.connected,
+                self.mc is not None,
+                self.connected,
             )
             return False, None
 
         logger.info(
             "login: sending LOGIN_REQ to %s… (password: %s)",
-            str(public_key)[:12], "set" if password else "empty (guest/ACL)",
+            str(public_key)[:12],
+            "set" if password else "empty (guest/ACL)",
         )
 
         received = asyncio.Event()
         box = {}
 
         async def on_login_event(event):
-            prefix = (
-                event.attributes.get("pubkey_prefix")
-                or (event.payload or {}).get("pubkey_prefix")
-                or ""
-            )
+            prefix = event.attributes.get("pubkey_prefix") or (event.payload or {}).get("pubkey_prefix") or ""
             logger.info("login: got %s (pubkey_prefix=%r)", event.type, prefix)
             # A prefix-less event is only acceptable when there is exactly
             # one waiter: logins are serialized under _login_lock, so any
@@ -61,7 +59,8 @@ class RepeaterMixin:
             else:
                 logger.info(
                     "login: ignoring %s — prefix does not match %s…",
-                    event.type, str(public_key)[:12],
+                    event.type,
+                    str(public_key)[:12],
                 )
 
         # Some firmware revisions answer logins with a binary response
@@ -74,7 +73,8 @@ class RepeaterMixin:
             binary_seen.append(payload)
             logger.info(
                 "login: got BINARY_RESPONSE tag=%s data=%s",
-                payload.get("tag"), payload.get("data"),
+                payload.get("tag"),
+                payload.get("data"),
             )
 
         # Serialize logins: older firmware sends LOGIN_SUCCESS/FAILED
@@ -105,7 +105,8 @@ class RepeaterMixin:
                     logger.warning(
                         "login: no LOGIN_SUCCESS/LOGIN_FAILED within %.1f s — "
                         "the repeater stayed silent (wrong password, key not in "
-                        "its ACL, or no route back to this client)", wait,
+                        "its ACL, or no route back to this client)",
+                        wait,
                     )
                     return False, None
 
@@ -233,9 +234,7 @@ class RepeaterMixin:
             sub = self.mc.subscribe(EventType.CONTACT_MSG_RECV, on_reply)
             try:
                 sent_mono[0] = asyncio.get_running_loop().time()
-                res = await self.mc.commands.send_cmd(
-                    public_key, command, dst_type=AdvType.REPEATER.value
-                )
+                res = await self.mc.commands.send_cmd(public_key, command, dst_type=AdvType.REPEATER.value)
                 if res.type == EventType.ERROR:
                     return None
 

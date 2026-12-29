@@ -169,8 +169,7 @@ class DeviceMixin:
         return result.type != EventType.ERROR
 
     async def add_channel(self, idx, name, secret):
-        """Write a channel to the device via set_channel (CMD 0x20).
-        """
+        """Write a channel to the device via set_channel (CMD 0x20)."""
         if self.mc is None or not self.connected:
             return False
 
@@ -284,9 +283,7 @@ class DeviceMixin:
             return False
 
         try:
-            res = await self.mc.commands.remove_contact(
-                bytes.fromhex(contact.get("public_key"))
-            )
+            res = await self.mc.commands.remove_contact(bytes.fromhex(contact.get("public_key")))
             if res.type == EventType.ERROR:
                 return False
         except Exception as exc:

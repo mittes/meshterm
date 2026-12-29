@@ -35,7 +35,6 @@ class Repeater(Container):
         yield RepeaterLogin(self)
 
     @property
-
     def role_name(self):
         if self.permissions is None:
             return "unknown role"
@@ -125,7 +124,7 @@ class RepeaterLogin(Container):
     async def _reset_path_flow(self):
         choice = await self.app.push_screen_wait(
             PathDialog(
-                title=f"Path to \"{self.repeater.repeater_name}\"",
+                title=f'Path to "{self.repeater.repeater_name}"',
                 value=self._current_path_text(),
             )
         )
@@ -140,9 +139,7 @@ class RepeaterLogin(Container):
             await self._reset_to_flood()
             return
 
-        ok = await self.repeater.client.set_contact_path(
-            self.repeater.public_key, value
-        )
+        ok = await self.repeater.client.set_contact_path(self.repeater.public_key, value)
         if ok:
             self._refresh_path()
             self.app.notify(

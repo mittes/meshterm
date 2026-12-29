@@ -1,6 +1,7 @@
 """Regression test: chat tabs keep receiving messages after reconnect,
 with a single client-owned message pipeline (no duplicates or loss).
 """
+
 import asyncio
 import os
 import sys
@@ -66,16 +67,20 @@ class Client(MessageMixin, DeviceMixin):
             self._echo_listeners.remove(listener)
 
     async def chan_msg(self, text, idx=0):
-        await self.handle_channel_message(FakeEvent(
-            EventType.CHANNEL_MSG_RECV,
-            {"channel_idx": idx, "text": text, "sender_timestamp": 1},
-        ))
+        await self.handle_channel_message(
+            FakeEvent(
+                EventType.CHANNEL_MSG_RECV,
+                {"channel_idx": idx, "text": text, "sender_timestamp": 1},
+            )
+        )
 
     async def contact_msg(self, text):
-        await self.handle_contact_message(FakeEvent(
-            EventType.CONTACT_MSG_RECV,
-            {"pubkey_prefix": PREFIX, "text": text, "sender_timestamp": 1},
-        ))
+        await self.handle_contact_message(
+            FakeEvent(
+                EventType.CONTACT_MSG_RECV,
+                {"pubkey_prefix": PREFIX, "text": text, "sender_timestamp": 1},
+            )
+        )
 
 
 class Host(App):
@@ -122,9 +127,10 @@ async def test_pipeline_ui():
         await client.chan_msg("Bob: c2")
         for _ in range(5):
             await pilot.pause()
-        check("channel active: both rendered once",
-              sum("Bob: c1" in t for t in texts(CHAN)) == 1
-              and sum("Bob: c2" in t for t in texts(CHAN)) == 1)
+        check(
+            "channel active: both rendered once",
+            sum("Bob: c1" in t for t in texts(CHAN)) == 1 and sum("Bob: c2" in t for t in texts(CHAN)) == 1,
+        )
         check("channel active: buffer drained", client.pop_channel_messages(0) == [])
 
         tabs.active = "contact_aabb"
@@ -133,9 +139,10 @@ async def test_pipeline_ui():
         await client.contact_msg("d2")
         for _ in range(5):
             await pilot.pause()
-        check("contact active: both rendered once",
-              sum("d1" in t for t in texts(CONTACT)) == 1
-              and sum("d2" in t for t in texts(CONTACT)) == 1)
+        check(
+            "contact active: both rendered once",
+            sum("d1" in t for t in texts(CONTACT)) == 1 and sum("d2" in t for t in texts(CONTACT)) == 1,
+        )
 
         # Hidden tab: messages are buffered and shown when the tab is selected.
         await client.chan_msg("Bob: hidden")
@@ -144,8 +151,7 @@ async def test_pipeline_ui():
         await pilot.pause()
         for _ in range(5):
             await pilot.pause()
-        check("hidden channel: drained on show",
-              sum("Bob: hidden" in t for t in texts(CHAN)) == 1)
+        check("hidden channel: drained on show", sum("Bob: hidden" in t for t in texts(CHAN)) == 1)
         check("hidden channel: buffer empty", client.pop_channel_messages(0) == [])
 
         # Disconnect -> reconnect with a fresh mc; client listeners are intact.
@@ -157,20 +163,20 @@ async def test_pipeline_ui():
         await client.contact_msg("d3")
         for _ in range(5):
             await pilot.pause()
-        check("channel: delivered after reconnect",
-              sum("Bob: after reconnect" in t for t in texts(CHAN)) == 1)
+        check("channel: delivered after reconnect", sum("Bob: after reconnect" in t for t in texts(CHAN)) == 1)
         tabs.active = "contact_aabb"
         await pilot.pause()
         for _ in range(5):
             await pilot.pause()
-        check("contact: delivered after reconnect",
-              sum("d3" in t for t in texts(CONTACT)) == 1)
+        check("contact: delivered after reconnect", sum("d3" in t for t in texts(CONTACT)) == 1)
 
         CHAN.on_unmount()
         CONTACT.on_unmount()
-        check("listeners removed on unmount",
-              client._channel_message_listeners.get(0, []) == []
-              and client._contact_message_listeners.get(PREFIX, []) == [])
+        check(
+            "listeners removed on unmount",
+            client._channel_message_listeners.get(0, []) == []
+            and client._contact_message_listeners.get(PREFIX, []) == [],
+        )
 
 
 asyncio.run(test_pipeline_ui())

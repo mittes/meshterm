@@ -7,6 +7,7 @@ Covers both halves of the pre-fill feature:
   2. The Settings screen fills its remaining radio-backed fields from that
      dict, including when the radio connects after Settings was opened.
 """
+
 import asyncio
 import os
 import sys
@@ -89,17 +90,20 @@ async def test_client_parsing():
     assert "advert_loc_share" not in vals and "lat" not in vals, vals
 
     # Error text returned as CLI_REPLY must also be recognised by run_cli.
-    for text in ("Unknown command", "??: foo", "unknown config: foo",
-                 "xx|Unknown command", "Error: bad params"):
-        commands = FakeCommands({
-            "gps setloc": FakeRes(EventType.CLI_REPLY, {"text": text}),
-        })
+    for text in ("Unknown command", "??: foo", "unknown config: foo", "xx|Unknown command", "Error: bad params"):
+        commands = FakeCommands(
+            {
+                "gps setloc": FakeRes(EventType.CLI_REPLY, {"text": text}),
+            }
+        )
         client.mc = type("MC", (), {"commands": commands})()
         assert await run_cli(client.mc, "gps setloc") is False, text
 
-    commands = FakeCommands({
-        "gps setloc": FakeRes(EventType.CLI_REPLY, {"text": "> OK"}),
-    })
+    commands = FakeCommands(
+        {
+            "gps setloc": FakeRes(EventType.CLI_REPLY, {"text": "> OK"}),
+        }
+    )
     client.mc = type("MC", (), {"commands": commands})()
     assert await run_cli(client.mc, "gps setloc") is True
 

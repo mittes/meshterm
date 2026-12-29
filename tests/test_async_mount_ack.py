@@ -1,4 +1,5 @@
 """Regression tests for P0.4: awaited mounts, ACK cleanup, tab closing."""
+
 import asyncio
 import os
 import sys
@@ -146,17 +147,17 @@ async def test_mounts_and_ack():
 
         # --- Awaited mounts: widgets are in the DOM immediately -----------
         await CHAN.mount_message(Label("Bob: first"), ts=1000)
-        check("channel: ts + message mounted immediately",
-              len(CHAN.query("#messages > *")) == 2)
+        check("channel: ts + message mounted immediately", len(CHAN.query("#messages > *")) == 2)
         await CHAN._mount_own_with_echo("own channel", 42)
-        check("channel: echo row children mounted immediately",
-              len(CHAN.query(".chat_own_text")) == 1
-              and len(CHAN.query(".chat_status_ok")) == 1
-              and len(CHAN.query(".chat_echo")) == 1)
+        check(
+            "channel: echo row children mounted immediately",
+            len(CHAN.query(".chat_own_text")) == 1
+            and len(CHAN.query(".chat_status_ok")) == 1
+            and len(CHAN.query(".chat_echo")) == 1,
+        )
 
         await CONTACT.mount_message(Label("Alice: first"), ts=1000)
-        check("contact: ts + message mounted immediately",
-              len(CONTACT.query("#messages > *")) == 2)
+        check("contact: ts + message mounted immediately", len(CONTACT.query("#messages > *")) == 2)
         client.send_results.append((True, "code1", 200))
         inp = CONTACT.query_one("#input", Input)
         inp.focus()
@@ -164,10 +165,12 @@ async def test_mounts_and_ack():
         await pilot.press("enter")
         for _ in range(5):
             await pilot.pause()
-        check("contact: ack row children mounted immediately",
-              len(CONTACT.query(".chat_own_text")) == 1
-              and len(CONTACT.query(".chat_status")) == 1
-              and len(CONTACT.query(".chat_resend")) == 1)
+        check(
+            "contact: ack row children mounted immediately",
+            len(CONTACT.query(".chat_own_text")) == 1
+            and len(CONTACT.query(".chat_status")) == 1
+            and len(CONTACT.query(".chat_resend")) == 1,
+        )
         button = CONTACT.query_one(".chat_resend")
         check("contact: original ACK pending", "code1" in client.waits)
 
@@ -186,8 +189,7 @@ async def test_mounts_and_ack():
         client.resolve("code2", ack_event("code2", trip_time=120))
         for _ in range(5):
             await pilot.pause()
-        check("resend: delivered status",
-              CONTACT.query_one(".chat_status").render().plain == "✓")
+        check("resend: delivered status", CONTACT.query_one(".chat_status").render().plain == "✓")
         check("resend: resend text freed", CONTACT._resend_texts == {})
         check("resend: completed ACK task removed", CONTACT._ack_tasks == {})
 
@@ -200,17 +202,25 @@ async def test_mounts_and_ack():
         check("unmount prep: code3 pending", "code3" in CONTACT._ack_tasks)
         CONTACT.on_unmount()
         check("unmount: code3 discarded", "code3" in client.discarded)
-        check("unmount: ACK state cleared",
-              CONTACT._ack_tasks == {} and CONTACT._resend_texts == {})
+        check("unmount: ACK state cleared", CONTACT._ack_tasks == {} and CONTACT._resend_texts == {})
 
 
 class CloseHost(MeshTerm):
     """MeshTerm with relative CSS paths resolved for this test file."""
 
-    CSS_PATH = [PROJECT + "/css/" + name for name in (
-        "base.tcss", "interface.tcss", "sidebar.tcss", "settings.tcss",
-        "chat.tcss", "repeater.tcss", "addContact.tcss", "trace.tcss",
-    )]
+    CSS_PATH = [
+        PROJECT + "/css/" + name
+        for name in (
+            "base.tcss",
+            "interface.tcss",
+            "sidebar.tcss",
+            "settings.tcss",
+            "chat.tcss",
+            "repeater.tcss",
+            "addContact.tcss",
+            "trace.tcss",
+        )
+    ]
 
 
 async def test_close_tab():
@@ -223,17 +233,16 @@ async def test_close_tab():
         await tabs.add_pane(TabPane("Chan", chat, id="chan_0"))
         await pilot.pause()
         check("close: pane added", bool(tabs.query("#chan_0")))
-        check("close: listener registered",
-              len(client._channel_message_listeners.get(0, [])) == 1)
+        check("close: listener registered", len(client._channel_message_listeners.get(0, [])) == 1)
 
         await app.action_close_tab("chan_0")
         for _ in range(5):
             await pilot.pause()
         check("close: pane removed without timer delay", not tabs.query("#chan_0"))
-        check("close: widget removed from DOM and cleaned up",
-              chat.parent is None
-              and client._channel_message_listeners.get(0, []) == []
-              and client._echo_listeners == [])
+        check(
+            "close: widget removed from DOM and cleaned up",
+            chat.parent is None and client._channel_message_listeners.get(0, []) == [] and client._echo_listeners == [],
+        )
 
 
 asyncio.run(test_mounts_and_ack())

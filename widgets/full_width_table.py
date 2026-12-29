@@ -91,9 +91,7 @@ class FullWidthDataTable(DataTable):
         #    DataTable only recomputes virtual_size when rows/columns are
         #    added or removed, so without this the horizontal scrollbar
         #    stays stuck at the width computed during the last data load.
-        new_width = sum(
-            col.get_render_width(self) for col in columns
-        ) + self._row_label_column_width
+        new_width = sum(col.get_render_width(self) for col in columns) + self._row_label_column_width
         if new_width != self.virtual_size.width:
             self.virtual_size = Size(new_width, self.virtual_size.height)
 

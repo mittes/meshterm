@@ -1,4 +1,5 @@
 """Unit tests for the single client-owned inbound message pipeline."""
+
 import asyncio
 import os
 import sys
@@ -50,54 +51,54 @@ async def test_pipeline():
     client.add_channel_message_listener(0, on_chan)  # duplicate ignored
     client.add_contact_message_listener("aabbccddeeff", on_contact)
 
-    await client.handle_channel_message(FakeEvent(
-        EventType.CHANNEL_MSG_RECV, {"channel_idx": 0, "text": "c1"}
-    ))
-    await client.handle_channel_message(FakeEvent(
-        EventType.CHANNEL_MSG_RECV, {"channel_idx": 0, "text": "c2"}
-    ))
+    await client.handle_channel_message(FakeEvent(EventType.CHANNEL_MSG_RECV, {"channel_idx": 0, "text": "c1"}))
+    await client.handle_channel_message(FakeEvent(EventType.CHANNEL_MSG_RECV, {"channel_idx": 0, "text": "c2"}))
     check("channel: buffered in order", [m["text"] for m in client.channels_messages[0]] == ["c1", "c2"])
     check("channel: dispatched once per message", seen_chan == ["c1", "c2"])
 
-    await client.handle_contact_message(FakeEvent(
-        EventType.CONTACT_MSG_RECV,
-        {"pubkey_prefix": "aabbccddeeff", "text": "d1"},
-    ))
-    await client.handle_contact_message(FakeEvent(
-        EventType.CONTACT_MSG_RECV,
-        {"pubkey_prefix": "aabbccddeeff", "text": "cli", "txt_type": 1},
-    ))
+    await client.handle_contact_message(
+        FakeEvent(
+            EventType.CONTACT_MSG_RECV,
+            {"pubkey_prefix": "aabbccddeeff", "text": "d1"},
+        )
+    )
+    await client.handle_contact_message(
+        FakeEvent(
+            EventType.CONTACT_MSG_RECV,
+            {"pubkey_prefix": "aabbccddeeff", "text": "cli", "txt_type": 1},
+        )
+    )
     check("contact: CLI_DATA excluded", [m["text"] for m in client.contacts_messages["aabbccddeeff"]] == ["d1"])
     check("contact: dispatched once", seen_contact == ["d1"])
 
-    await client.handle_channel_message(FakeEvent(
-        EventType.CHANNEL_MSG_RECV, {"channel_idx": 0, "text": "c3"}
-    ))
+    await client.handle_channel_message(FakeEvent(EventType.CHANNEL_MSG_RECV, {"channel_idx": 0, "text": "c3"}))
     check("pop drains buffer", [m["text"] for m in client.pop_channel_messages(0)] == ["c1", "c2", "c3"])
     check("pop empties buffer", client.pop_channel_messages(0) == [])
 
     client.remove_channel_message_listener(0, on_chan)
-    await client.handle_channel_message(FakeEvent(
-        EventType.CHANNEL_MSG_RECV, {"channel_idx": 0, "text": "c4"}
-    ))
+    await client.handle_channel_message(FakeEvent(EventType.CHANNEL_MSG_RECV, {"channel_idx": 0, "text": "c4"}))
     check("removed listener not called", seen_chan == ["c1", "c2", "c3"])
 
     # Cap: oldest unread messages are dropped, newest MAX_BUFFERED_MESSAGES kept.
     cap_client = Client()
     for i in range(MAX_BUFFERED_MESSAGES + 25):
-        await cap_client.handle_channel_message(FakeEvent(
-            EventType.CHANNEL_MSG_RECV, {"channel_idx": 1, "text": str(i)}
-        ))
+        await cap_client.handle_channel_message(
+            FakeEvent(EventType.CHANNEL_MSG_RECV, {"channel_idx": 1, "text": str(i)})
+        )
     buf = cap_client.channels_messages[1]
     check("channel buffer capped", len(buf) == MAX_BUFFERED_MESSAGES)
-    check("channel buffer keeps newest", [m["text"] for m in buf[:2]] == ["25", "26"]
-          and buf[-1]["text"] == str(MAX_BUFFERED_MESSAGES + 24))
+    check(
+        "channel buffer keeps newest",
+        [m["text"] for m in buf[:2]] == ["25", "26"] and buf[-1]["text"] == str(MAX_BUFFERED_MESSAGES + 24),
+    )
 
     for i in range(MAX_BUFFERED_MESSAGES + 25):
-        await cap_client.handle_contact_message(FakeEvent(
-            EventType.CONTACT_MSG_RECV,
-            {"pubkey_prefix": "112233445566", "text": str(i)},
-        ))
+        await cap_client.handle_contact_message(
+            FakeEvent(
+                EventType.CONTACT_MSG_RECV,
+                {"pubkey_prefix": "112233445566", "text": str(i)},
+            )
+        )
     cbuf = cap_client.contacts_messages["112233445566"]
     check("contact buffer capped", len(cbuf) == MAX_BUFFERED_MESSAGES)
     check("contact buffer keeps newest", cbuf[0]["text"] == "25")

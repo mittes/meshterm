@@ -53,9 +53,7 @@ class TraceMixin:
             )
             return
 
-        ok, tag, suggested_timeout = await client.send_trace(
-            self._trace_pubkeys()
-        )
+        ok, tag, suggested_timeout = await client.send_trace(self._trace_pubkeys())
         if not ok:
             self.app.notify(
                 "Trace failed — radio reported an error.",
@@ -73,9 +71,7 @@ class TraceMixin:
         )
         if self._trace_timer is not None:
             self._trace_timer.stop()
-        self._trace_timer = self.set_interval(
-            wait_s, self._on_trace_timeout, repeat=False
-        )
+        self._trace_timer = self.set_interval(wait_s, self._on_trace_timeout, repeat=False)
 
         self.app.notify(
             f"Tracing to {self.repeater.repeater_name}...",
@@ -131,11 +127,7 @@ class TraceMixin:
         lines = ["[green]Trace complete:[/green]"]
         for i, hop in enumerate(hops, start=1):
             hop_hash = hop.get("hash")
-            hop_hash = (
-                hop_hash.hex()
-                if isinstance(hop_hash, (bytes, bytearray))
-                else str(hop_hash or "")
-            )
+            hop_hash = hop_hash.hex() if isinstance(hop_hash, (bytes, bytearray)) else str(hop_hash or "")
             name = name_for_hash(self.repeater.client.contacts, hop_hash)
             snr = hop.get("snr")
             snr_txt = f"{snr:+.1f} dB" if isinstance(snr, (int, float)) else "?"
@@ -145,4 +137,3 @@ class TraceMixin:
         snr_txt = f"{snr:+.1f} dB" if isinstance(snr, (int, float)) else "?"
         lines.append(f"  → us  [dim]{snr_txt}[/dim]")
         return "\n".join(lines)
-

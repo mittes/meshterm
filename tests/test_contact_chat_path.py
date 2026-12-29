@@ -25,15 +25,20 @@ import screens.Contact_chat as cc
 from screens.path_dialog import PathDialog
 
 KEY = "aa" * 32
-HOME_PK = "11" + "ab" * 31   # prefix "11ab"
+HOME_PK = "11" + "ab" * 31  # prefix "11ab"
 OTHER_PK = "cd" + "ef" * 31  # prefix "cdef"
 
 
 def make_contacts():
     return {
-        KEY: {"adv_name": "Chat-Ö", "public_key": KEY, "type": 2,
-              "out_path": "11abcdef", "out_path_len": 2,
-              "out_path_hash_mode": 1},
+        KEY: {
+            "adv_name": "Chat-Ö",
+            "public_key": KEY,
+            "type": 2,
+            "out_path": "11abcdef",
+            "out_path_len": 2,
+            "out_path_hash_mode": 1,
+        },
         HOME_PK: {"adv_name": "Home", "public_key": HOME_PK, "type": 2},
         OTHER_PK: {"adv_name": "Other", "public_key": OTHER_PK, "type": 2},
     }
@@ -138,15 +143,13 @@ async def check_ui(failures, check):
     # The dialog opens modally, prefilled with the saved path.
     async def open_dialog(app, client, pilot):
         check("dialog opens modally", isinstance(app.screen, PathDialog))
-        check("dialog titled with contact name",
-              app.screen.title_text == 'Path to "Test"')
+        check("dialog titled with contact name", app.screen.title_text == 'Path to "Test"')
         value = app.screen.query_one("#path-input", Input).value
         check("input prefilled with saved path", value == "Home, Other")
         app.screen.query_one("#path-cancel").press()
 
     client = await run_case(open_dialog)
-    check("cancel: nothing saved, nothing reset",
-          client.saved == [] and client.reset_calls == 0)
+    check("cancel: nothing saved, nothing reset", client.saved == [] and client.reset_calls == 0)
 
     # Saving a typed path stores it via set_contact_path.
     async def save(app, client, pilot):
@@ -169,24 +172,24 @@ async def check_ui(failures, check):
         app.screen.query_one("#path-save").press()
 
     client = await run_case(save_empty)
-    check("empty save resets to flood",
-          client.reset_calls == 1 and client.saved == [])
+    check("empty save resets to flood", client.reset_calls == 1 and client.saved == [])
 
     # "Reset to flood" button clears without saving.
     async def flood(app, client, pilot):
         app.screen.query_one("#path-flood").press()
 
     client = await run_case(flood)
-    check("reset-to-flood button resets",
-          client.reset_calls == 1 and client.saved == [])
+    check("reset-to-flood button resets", client.reset_calls == 1 and client.saved == [])
 
     # "Reset to direct" button sets the path to 0 hops.
     async def direct(app, client, pilot):
         app.screen.query_one("#path-direct").press()
 
     client = await run_case(direct)
-    check("reset-to-direct button sets direct",
-          client.direct_calls == 1 and client.saved == [] and client.reset_calls == 0)
+    check(
+        "reset-to-direct button sets direct",
+        client.direct_calls == 1 and client.saved == [] and client.reset_calls == 0,
+    )
 
     # Escape cancels like the Cancel button.
     async def escape(app, client, pilot):
@@ -202,8 +205,7 @@ async def check_ui(failures, check):
         app.screen.query_one("#path-save").press()
         await pilot.pause()
         toasts = [str(n.message) for n in app._notifications]
-        check("error toast on save failure",
-              any("could not be saved" in t for t in toasts))
+        check("error toast on save failure", any("could not be saved" in t for t in toasts))
 
     await run_case(save_fails)
 

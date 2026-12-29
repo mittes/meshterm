@@ -32,10 +32,7 @@ class AckMixin:
 
         # Early ACK: buffer it, keeping the buffer small and fresh.
         now = time.time()
-        self._ack_early = {
-            c: (e, t) for c, (e, t) in self._ack_early.items()
-            if now - t < 60
-        }
+        self._ack_early = {c: (e, t) for c, (e, t) in self._ack_early.items() if now - t < 60}
         self._ack_early[code] = (event, now)
         while len(self._ack_early) > 50:
             self._ack_early.pop(next(iter(self._ack_early)))

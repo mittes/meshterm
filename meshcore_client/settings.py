@@ -26,14 +26,16 @@ class SettingsMixin:
             log_exception("settings.SettingsMixin.save_radio_settings", exc)
             return False
 
-        self.node_info.update({
-            "name": name,
-            "radio_freq": freq,
-            "radio_bw": bw,
-            "radio_sf": sf,
-            "radio_cr": cr,
-            "tx_power": tx_power,
-        })
+        self.node_info.update(
+            {
+                "name": name,
+                "radio_freq": freq,
+                "radio_bw": bw,
+                "radio_sf": sf,
+                "radio_cr": cr,
+                "tx_power": tx_power,
+            }
+        )
         return True
 
     async def get_current_settings(self):
@@ -150,9 +152,7 @@ class SettingsMixin:
             log_exception("settings.SettingsMixin.set_contact_direct", exc)
             mode = 0
         try:
-            res = await self.mc.commands.update_contact(
-                contact, path="", path_hash_mode=mode
-            )
+            res = await self.mc.commands.update_contact(contact, path="", path_hash_mode=mode)
             if res.type == EventType.ERROR:
                 return False
         except Exception as exc:

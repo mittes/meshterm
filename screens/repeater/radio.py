@@ -54,9 +54,7 @@ class RadioMixin:
         row_key = list(table.rows)[index]
         table.update_cell(row_key, "value", "…")
         try:
-            reply = await self.repeater.client.repeater_cli(
-                self.repeater.public_key, command
-            )
+            reply = await self.repeater.client.repeater_cli(self.repeater.public_key, command)
             reply = _clean_cli_reply(reply)
             if reply is None:
                 reply = Text.from_markup("[red]no response[/red]")

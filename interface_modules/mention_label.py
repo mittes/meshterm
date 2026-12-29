@@ -63,4 +63,4 @@ def channel_message(text: str, **kwargs) -> Label:
     match = _NAME_RE.match(text)
     if match is None:
         return Label(text, **kwargs)
-    return MentionLabel(match.group(1)[:-1], text[match.end():], **kwargs)
+    return MentionLabel(match.group(1)[:-1], text[match.end() :], **kwargs)

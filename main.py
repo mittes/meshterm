@@ -9,7 +9,6 @@ from meshcore_client.errors import init_error_log
 from storage import Store, load_config
 
 if __name__ == "__main__":
-
     cfg = load_config()
     store = Store(cfg["data_dir"])
 

@@ -1,4 +1,5 @@
 """Test: Trace page — client send_trace/TRACE_DATA + trace UI."""
+
 import asyncio
 import os
 import sys
@@ -70,8 +71,7 @@ async def test_client_unit():
     check("client: send_trace ok", ok_ is True)
     check("client: tag returned", tag == sent_tag and isinstance(tag, int))
     check("client: suggested_timeout", to == 500)
-    check("client: path = pubkey prefixes",
-          sent_path == "aa,99")
+    check("client: path = pubkey prefixes", sent_path == "aa,99")
 
     # Tom/ogiltig lista -> (False, None, 0), inget skickat
     c2 = make_client([])
@@ -82,8 +82,7 @@ async def test_client_unit():
     # ERROR -> (False, tag, 0)
     c3 = make_client([FakeEvent(EventType.ERROR, {})])
     ok_, tag3, to3 = await c3.send_trace([KEY_A])
-    check("client: ERROR returns (False, tag, 0)",
-          ok_ is False and tag3 is not None and to3 == 0)
+    check("client: ERROR returns (False, tag, 0)", ok_ is False and tag3 is not None and to3 == 0)
 
     # Not connected -> fail
     c4 = make_client([])
@@ -131,8 +130,7 @@ async def test_client_unit():
     # Ta bort första lyssnaren; andra taggen når bara kvarvarande
     c5.remove_trace_listener(c5._trace_listeners[0])
     c5.handle_trace_event(Event(EventType.TRACE_DATA, {"tag": tag_b, "path": []}, {}))
-    check("client: removed listener not called",
-          len(seen) == 3 and seen[2] == ("second", tag_b))
+    check("client: removed listener not called", len(seen) == 3 and seen[2] == ("second", tag_b))
 
     # Icke-dict payload ignoreras
     c6 = make_client([])
@@ -148,6 +146,7 @@ print("PART_A_" + ("OK" if ok else "FAILED"))
 
 # ---------------------------------------------------------------- Part B
 # UI-flöden: Trace-sidan.
+
 
 class FakeTraceClient:
     def __init__(self):
@@ -231,8 +230,7 @@ async def test_ui():
         rl = trace.query_one("#trace_results", RichLog)
         rl._captured = []
         real_write = rl.write
-        rl.write = lambda *a, **k: (rl._captured.append(a[0] if a else ""),
-                                    real_write(*a, **k))[1]
+        rl.write = lambda *a, **k: (rl._captured.append(a[0] if a else ""), real_write(*a, **k))[1]
 
         # 1. Kontakter renderade
         check("ui: only repeaters rendered", option_ids(trace) == [KEY_A, KEY_B])
@@ -260,12 +258,10 @@ async def test_ui():
         check("ui: selected row mounted", len(rows) == 1)
         select_contact(trace, KEY_A)
         await settle(pilot)
-        check("ui: second click adds duplicate",
-              trace.selected == [KEY_A, KEY_A])
+        check("ui: second click adds duplicate", trace.selected == [KEY_A, KEY_A])
         trace.query_one("#trace_clear").press()
         await settle(pilot)
-        check("ui: hint shown when empty",
-              len(trace.query(".trace_hint")) == 1)
+        check("ui: hint shown when empty", len(trace.query(".trace_hint")) == 1)
 
         # 4. Ordning + ta bort via ✕ (index-baserat)
         select_contact(trace, KEY_A)
@@ -281,8 +277,7 @@ async def test_ui():
         await settle(pilot)
         trace.query_one("#trace_start").press()
         await settle(pilot)
-        check("ui: empty selection warns",
-              "at least one repeater" in writes_text(rl))
+        check("ui: empty selection warns", "at least one repeater" in writes_text(rl))
 
         # 6. Start trace -> pending, tag sparat
         client.send_results.append((True, 777, 0))
@@ -291,8 +286,7 @@ async def test_ui():
         trace.query_one("#trace_start").press()
         for _ in range(5):
             await settle(pilot)
-        check("ui: send_trace called with selection",
-              client.last_pubkeys == [KEY_A])
+        check("ui: send_trace called with selection", client.last_pubkeys == [KEY_A])
         check("ui: pending tag stored", trace._pending_tag == 777)
         check("ui: tracing message shown", "Tracing through" in writes_text(rl))
 
@@ -302,9 +296,7 @@ async def test_ui():
         check("ui: wrong tag ignored", trace._pending_tag == 777)
 
         # 8. Rätt tag -> resultat med SNR per hop
-        result = {"tag": 777,
-                  "path": [{"hash": bytes.fromhex("aabb"), "snr": 5.5},
-                           {"snr": -3.25}]}
+        result = {"tag": 777, "path": [{"hash": bytes.fromhex("aabb"), "snr": 5.5}, {"snr": -3.25}]}
         client.deliver(777, result)
         for _ in range(5):
             await settle(pilot)

@@ -39,9 +39,7 @@ def main() -> int:
     for script in scripts:
         name = os.path.basename(script)
         try:
-            result = subprocess.run(
-                [sys.executable, script], cwd=HERE, env=env, timeout=SCRIPT_TIMEOUT
-            )
+            result = subprocess.run([sys.executable, script], cwd=HERE, env=env, timeout=SCRIPT_TIMEOUT)
         except subprocess.TimeoutExpired:
             failed.append(name)
             print(f"FAIL  {name} (timeout after {SCRIPT_TIMEOUT}s)")

@@ -43,9 +43,7 @@ async def cli_reply(mc, cmd):
     CMD_RUN_CLI_COMMAND at all.
     """
     try:
-        res = await asyncio.wait_for(
-            mc.commands.run_cli_command(cmd), timeout=3.0
-        )
+        res = await asyncio.wait_for(mc.commands.run_cli_command(cmd), timeout=3.0)
         if res.type == EventType.ERROR:
             return None
         text = (res.payload or {}).get("text", "")

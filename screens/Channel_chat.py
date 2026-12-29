@@ -1,4 +1,3 @@
-
 import time
 
 from meshcore import EventType
@@ -17,7 +16,6 @@ from storage import KIND_CHANNEL, channel_fingerprint
 
 
 class Channel_chat(VerticalScroll):
-
     # Messages arriving within this many seconds of the previous one
     # are grouped under the same timestamp header.
     TS_GAP = 120
@@ -103,10 +101,7 @@ class Channel_chat(VerticalScroll):
             return
         echo.styles.display = "block"
         echo.update(f"⟳({count})")
-        echo.tooltip = (
-            f"{count} repeater echo heard" if count == 1
-            else f"{count} repeater echoes heard"
-        )
+        echo.tooltip = f"{count} repeater echo heard" if count == 1 else f"{count} repeater echoes heard"
 
     async def on_mount(self):
         # Count repeater echoes of our own channel messages.
@@ -115,9 +110,7 @@ class Channel_chat(VerticalScroll):
 
         # Message events come from the client's single pipeline; this
         # listener survives reconnects because client.mc is recreated there.
-        self.subscription = self.client.add_channel_message_listener(
-            self.channel_idx, self.channel_handler
-        )
+        self.subscription = self.client.add_channel_message_listener(self.channel_idx, self.channel_handler)
 
         if self.client.mc is None or not self.client.connected:
             return
@@ -143,10 +136,7 @@ class Channel_chat(VerticalScroll):
             self._secret_timer = None
         header = self.query_one("#header", Label)
         header.update("secret: *--*" if self._secret_hex else "Secret: ")
-        header.tooltip = (
-            "Click to reveal the channel secret for 5 seconds"
-            if self._secret_hex else None
-        )
+        header.tooltip = "Click to reveal the channel secret for 5 seconds" if self._secret_hex else None
 
     @on(events.Click, "#header")
     def toggle_secret_visibility(self) -> None:
@@ -197,11 +187,7 @@ class Channel_chat(VerticalScroll):
         enabled = store.history_enabled(KIND_CHANNEL, key)
         save = self.query_one("#actionSaveHistory", Label)
         save.update("🖫 ON" if enabled else "🖫 OFF")
-        save.tooltip = (
-            "History is saved — click to disable"
-            if enabled
-            else "History is not saved — click to enable"
-        )
+        save.tooltip = "History is saved — click to disable" if enabled else "History is not saved — click to enable"
 
     @on(events.Click, "#actionSaveHistory")
     def toggle_save_history(self) -> None:
@@ -214,11 +200,7 @@ class Channel_chat(VerticalScroll):
         store.set_history_enabled(KIND_CHANNEL, key, enabled)
         save = self.query_one("#actionSaveHistory", Label)
         save.update("🖫 ON" if enabled else "🖫 OFF")
-        save.tooltip = (
-            "History is saved — click to disable"
-            if enabled
-            else "History is not saved — click to enable"
-        )
+        save.tooltip = "History is saved — click to disable" if enabled else "History is not saved — click to enable"
         self.app.notify(
             "History is saved" if enabled else "History is not saved",
             timeout=3,
@@ -302,10 +284,10 @@ class Channel_chat(VerticalScroll):
             # Leave the message in the client's buffer for on_show.
             self.unread_count += 1
             tabbed_content.get_tab(self.parent.id).label = (
-                                f"{self.channel_info.get('channel_name', '')}"
-                                f"[red]({self.unread_count})[/red]"
-                                f"[@click=app.close_tab('{self.parent.id}')]×[/]"
-                                )
+                f"{self.channel_info.get('channel_name', '')}"
+                f"[red]({self.unread_count})[/red]"
+                f"[@click=app.close_tab('{self.parent.id}')]×[/]"
+            )
         else:
             self.unread_count = 0
             await self._drain_buffered()
@@ -329,7 +311,7 @@ class Channel_chat(VerticalScroll):
         name = self.channel_info.get("channel_name", "")
         result = await self.app.push_screen_wait(
             ConfirmDialog(
-                f"Delete channel \"{name}\"?",
+                f'Delete channel "{name}"?',
                 checkbox_label="Also delete channel history",
             )
         )
@@ -362,17 +344,13 @@ class Channel_chat(VerticalScroll):
         # default). Same length limit as the device-wide setting.
         scope = self.query_one("#regionScope", Input).value.strip()
         if scope and len(scope.encode("utf-8")) >= 31:
-            self.app.notify(
-                "[red]Region scope must be under 31 bytes[/red]", timeout=3
-            )
+            self.app.notify("[red]Region scope must be under 31 bytes[/red]", timeout=3)
             return
 
         # Returns the msg_hash for echo tracking, or False on send error.
-        result = await self.client.send_message_channel(
-            self.channel_idx, event.value, scope=scope or None
-        )
+        result = await self.client.send_message_channel(self.channel_idx, event.value, scope=scope or None)
 
-        input = self.query_one("#input",Input)
+        input = self.query_one("#input", Input)
         input.value = ""
 
         if result is False:
@@ -392,10 +370,7 @@ class Channel_chat(VerticalScroll):
             # Empty means "use the device default". Persisted per channel
             # in the app settings (see storage.channel_scope).
             scope = Input(placeholder="Region scope", id="regionScope", compact=True)
-            scope.tooltip = (
-                "Flood scope override for messages sent in this channel. "
-                "Empty = device default."
-            )
+            scope.tooltip = "Flood scope override for messages sent in this channel. Empty = device default."
             yield scope
             if self.client.store is not None:
                 fav = Label("[yellow]☆[/yellow]", id="actionFavorite")
@@ -419,18 +394,15 @@ class Channel_chat(VerticalScroll):
         """Tab became visible: mount any messages that arrived while hidden."""
         self.unread_count = 0
         self.app.query_one(TabbedContent).get_tab(self.parent.id).label = (
-                            f"{self.channel_info.get('channel_name', '')}"
-                            f"[@click=app.close_tab('{self.parent.id}')]×[/]"
-                            )
+            f"{self.channel_info.get('channel_name', '')}[@click=app.close_tab('{self.parent.id}')]×[/]"
+        )
 
         await self._drain_buffered()
 
     def on_unmount(self):
         """Tab was closed: remove the client listener and echo listener."""
         if self.subscription is not None:
-            self.client.remove_channel_message_listener(
-                self.channel_idx, self.subscription
-            )
+            self.client.remove_channel_message_listener(self.channel_idx, self.subscription)
             self.subscription = None
 
         if self._echo_listener is not None:

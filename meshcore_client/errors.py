@@ -12,6 +12,7 @@ Broad except blocks that return False/None or pass are logged via the
 
 Nothing is ever written to stderr: that would corrupt the Textual display.
 """
+
 import logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -47,14 +48,10 @@ def init_error_log(data_dir) -> None:
         )
     except OSError:
         return
-    handler.setFormatter(
-        logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
-    )
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     _LOG.addHandler(handler)
 
 
 def log_exception(context: str, exc: BaseException) -> None:
     """Log a caught exception with its context and traceback (WARNING)."""
-    _LOG.warning(
-        "%s: %s: %s", context, type(exc).__name__, exc, exc_info=True
-    )
+    _LOG.warning("%s: %s: %s", context, type(exc).__name__, exc, exc_info=True)

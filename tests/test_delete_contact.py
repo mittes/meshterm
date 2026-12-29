@@ -1,4 +1,5 @@
 """Test: radera-knappar för kontakt och repeater (client + UI-flöden)."""
+
 import asyncio
 import os
 import shutil
@@ -36,6 +37,7 @@ def check(name, cond):
 
 # ---------------------------------------------------------------- Part A
 # Enhets test av MeshCoreClient.delete_contact med fejk-meshcore.
+
 
 class FakeEvent:
     def __init__(self, type_, payload=None):
@@ -106,6 +108,7 @@ async def test_client_unit():
 
 # ---------------------------------------------------------------- Part B
 # UI-flöden: Contact_chat och RepeaterDashboard.
+
 
 @with_message_listeners
 class FakeClient:

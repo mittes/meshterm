@@ -1,5 +1,6 @@
 """Test: clicking a sender name in chat messages inserts "@Name: " into
 the chat input (MentionLabel / channel_message)."""
+
 import asyncio
 import os
 import sys
@@ -35,7 +36,7 @@ def test_channel_message():
     assert str(m.render()) == "Ann:"
 
     # Names with brackets/quotes must not break the markup.
-    m = MentionLabel('Odd [name]', " hi")
+    m = MentionLabel("Odd [name]", " hi")
     assert m.mention_name == "Odd [name]"
     assert str(m.render()) == "Odd [name]: hi"
 

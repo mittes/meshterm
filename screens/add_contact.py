@@ -21,6 +21,7 @@ contact_type_codes = {
     "room": 3,
 }
 
+
 class AddContact(Vertical):
     """Form for manually adding a channel or a contact."""
 
@@ -30,39 +31,46 @@ class AddContact(Vertical):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="add_contact_form"):
-
             with TabbedContent():
                 with TabPane("Add hashtag channel", id="add_hashtag_channel"):
                     yield Label("Name")
                     yield Input(placeholder="channel name", id="hashtag_name", classes="input", compact=True)
                     yield Rule()
-                    yield Button("Add", id="hashtag_submit", variant="primary", compact=True,
-                                 disabled=not self.client.connected)
+                    yield Button(
+                        "Add", id="hashtag_submit", variant="primary", compact=True, disabled=not self.client.connected
+                    )
                     yield Button("Cancel", classes="cancel", compact=True)
 
                 with TabPane("Add private channel", id="add_private_channel"):
                     yield Label("Name")
                     yield Input(placeholder="channel name", id="private_name", classes="input", compact=True)
                     yield Label("Channel key")
-                    yield Input(placeholder="32-character hex public key", id="private_secret_key",
-                                classes="input", compact=True)
+                    yield Input(
+                        placeholder="32-character hex public key",
+                        id="private_secret_key",
+                        classes="input",
+                        compact=True,
+                    )
                     yield Button("Generate secret", id="private_generate", variant="primary", compact=True)
                     yield Rule()
-                    yield Button("Add", id="private_submit", variant="primary", compact=True,
-                                 disabled=not self.client.connected)
+                    yield Button(
+                        "Add", id="private_submit", variant="primary", compact=True, disabled=not self.client.connected
+                    )
                     yield Button("Cancel", classes="cancel", compact=True)
 
                 with TabPane("Add contact", id="pane_add_contact"):
                     yield Label("Name")
                     yield Input(placeholder="Contact name", id="contact_name", classes="input", compact=True)
                     yield Label("Public key")
-                    yield Input(placeholder="64-character hex public key", id="contact_pubkey",
-                                classes="input", compact=True)
+                    yield Input(
+                        placeholder="64-character hex public key", id="contact_pubkey", classes="input", compact=True
+                    )
                     yield Label("Type")
-                    yield Select(contact_types, id="contact_type", classes="input",value="client", compact=True)
+                    yield Select(contact_types, id="contact_type", classes="input", value="client", compact=True)
                     yield Rule()
-                    yield Button("Add", id="contact_submit", variant="primary", compact=True,
-                                 disabled=not self.client.connected)
+                    yield Button(
+                        "Add", id="contact_submit", variant="primary", compact=True, disabled=not self.client.connected
+                    )
                     yield Button("Cancel", classes="cancel", compact=True)
 
             yield Static("", id="add-status")
@@ -81,7 +89,7 @@ class AddContact(Vertical):
         name = self.query_one("#contact_name", Input).value.strip()
         pubkey = self.query_one("#contact_pubkey", Input).value.strip()
 
-        #todo check if contact already exist
+        # todo check if contact already exist
 
         if not name:
             status.update("[red]Name is required.[/red]")
@@ -97,7 +105,7 @@ class AddContact(Vertical):
         status = self.query_one("#add-status", Static)
         name = self.query_one("#hashtag_name", Input).value.strip()
 
-        #todo check if channel already exist
+        # todo check if channel already exist
 
         if not name:
             status.update("[red]Name is required.[/red]")
@@ -116,7 +124,7 @@ class AddContact(Vertical):
         name = self.query_one("#private_name", Input).value.strip()
         secret_hex = self.query_one("#private_secret_key", Input).value.strip()
 
-        #todo check if channel already exist
+        # todo check if channel already exist
 
         if not name:
             status.update("[red]Name is required.[/red]")
@@ -135,7 +143,7 @@ class AddContact(Vertical):
 
         await self._add_channel(name, secret, status)
 
-    def get_hashtag_secret(self,channel_name: str) -> bytes:
+    def get_hashtag_secret(self, channel_name: str) -> bytes:
         if not channel_name.startswith("#"):
             channel_name = f"#{channel_name}"
         return hashlib.sha256(channel_name.encode("utf-8")).digest()[:16]

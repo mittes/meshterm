@@ -50,10 +50,15 @@ check("unknown type has no unit", _fmt_reading("generic sensor", 5) == "5")
 check("presence has no unit", _fmt_reading("presence", 1) == "1")
 
 # Multi-field readings get per-key units where known
-check("gps keys", _fmt_reading("gps", {"latitude": 55.1, "longitude": 12.3, "altitude": 40})
-      == "latitude=55.1°, longitude=12.3°, altitude=40m")
-check("accelerometer unchanged", _fmt_reading("accelerometer", {"acc_x": 1, "acc_y": 2, "acc_z": 3})
-      == "acc_x=1, acc_y=2, acc_z=3")
+check(
+    "gps keys",
+    _fmt_reading("gps", {"latitude": 55.1, "longitude": 12.3, "altitude": 40})
+    == "latitude=55.1°, longitude=12.3°, altitude=40m",
+)
+check(
+    "accelerometer unchanged",
+    _fmt_reading("accelerometer", {"acc_x": 1, "acc_y": 2, "acc_z": 3}) == "acc_x=1, acc_y=2, acc_z=3",
+)
 
 print()
 if failures:

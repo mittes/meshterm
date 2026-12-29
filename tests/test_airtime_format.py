@@ -17,6 +17,7 @@ from screens.repeater import RepeaterDashboard
 def fmt(secs):
     return RepeaterDashboard._fmt_airtime(object(), secs)
 
+
 failures = []
 
 

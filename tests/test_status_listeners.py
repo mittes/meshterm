@@ -4,6 +4,7 @@ Verifies that notify() reaches both the legacy on_status callback and all
 registered listeners, and that Settings/sidebar react to status notifications
 instead of polling client.connected.
 """
+
 import asyncio
 import os
 import sys
@@ -50,11 +51,13 @@ async def test_registry():
     seen_a = []
     seen_b = []
     client.on_status = lambda s, m: seen_legacy.append((s, m))
+
     def a(s, m):
         seen_a.append((s, m))
 
     def b(s, m):
         seen_b.append((s, m))
+
     client.add_status_listener(a)
     client.add_status_listener(a)  # duplicate ignored
     client.add_status_listener(b)
@@ -86,8 +89,9 @@ async def test_ui_status_reaction():
         sidebar = app.query_one(MeshSidebar)
         sidebar_cb = sidebar._on_status
         check("sidebar registered listener", sidebar_cb in client._status_listeners)
-        check("sidebar initial render",
-              "channel:1" in [o.id for o in app.query_one("#channel-list", OptionList).options])
+        check(
+            "sidebar initial render", "channel:1" in [o.id for o in app.query_one("#channel-list", OptionList).options]
+        )
 
         # Late channel arrives with the connect notification: sidebar must
         # refresh immediately (no 3 s polling wait).
@@ -95,8 +99,10 @@ async def test_ui_status_reaction():
         client.notify("connected", "Radio connected")
         for _ in range(5):
             await pilot.pause()
-        check("sidebar refreshed on connected",
-              "channel:2" in [o.id for o in app.query_one("#channel-list", OptionList).options])
+        check(
+            "sidebar refreshed on connected",
+            "channel:2" in [o.id for o in app.query_one("#channel-list", OptionList).options],
+        )
 
         # Open Settings while disconnected; pre-fill must be driven by status,
         # not by a polling loop.
@@ -106,10 +112,8 @@ async def test_ui_status_reaction():
         settings = app.query_one(SettingsScreen)
         settings_cb = settings._on_status
         check("settings registered listener", settings_cb in client._status_listeners)
-        check("no radio_settings polling worker",
-              not any(w.group == "radio_settings" for w in app.workers))
-        check("region scope empty while disconnected",
-              settings.query_one("#region_scope", Input).value == "")
+        check("no radio_settings polling worker", not any(w.group == "radio_settings" for w in app.workers))
+        check("region scope empty while disconnected", settings.query_one("#region_scope", Input).value == "")
 
         client.settings_reply = {"flood_scope": "EU", "path_hash": 1}
         client.connected = True
@@ -119,14 +123,12 @@ async def test_ui_status_reaction():
             if settings.query_one("#region_scope", Input).value == "EU":
                 break
             await asyncio.sleep(0.01)
-        check("settings pre-filled from status notification",
-              settings.query_one("#region_scope", Input).value == "EU")
+        check("settings pre-filled from status notification", settings.query_one("#region_scope", Input).value == "EU")
 
         await app.action_close_tab("settings")
         for _ in range(5):
             await pilot.pause()
-        check("settings listener removed on unmount",
-              settings_cb not in client._status_listeners)
+        check("settings listener removed on unmount", settings_cb not in client._status_listeners)
 
     check("sidebar listener removed on app exit", sidebar_cb not in client._status_listeners)
 

@@ -38,9 +38,7 @@ class BlePicker(ModalScreen[dict | None]):
             self.devices = await scan_meshcore_devices(self.scan_timeout)
         except Exception as e:
             log_exception("ble_picker.BlePicker._scan", e)
-            self.query_one("#ble-status", Static).update(
-                f"[red]Scan failed: {e}[/red]"
-            )
+            self.query_one("#ble-status", Static).update(f"[red]Scan failed: {e}[/red]")
             return
         self._show_devices()
 
@@ -48,9 +46,7 @@ class BlePicker(ModalScreen[dict | None]):
         options = self.query_one("#ble-options", OptionList)
         self.query_one("#ble-status", Static).update("")
         if not self.devices:
-            self.query_one("#ble-status", Static).update(
-                "[dim]No MeshCore devices found.[/dim]"
-            )
+            self.query_one("#ble-status", Static).update("[dim]No MeshCore devices found.[/dim]")
             return
         options.clear_options()
         options.add_options(f"{d['name']} ({d['address']})" for d in self.devices)

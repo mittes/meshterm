@@ -95,6 +95,7 @@ async def main():
 
         # default collapse state: channels open, contacts/repeaters collapsed
         from textual.widgets import Collapsible
+
         assert app.query_one("#channels-collapse", Collapsible).collapsed is False
         assert app.query_one("#contacts-collapse", Collapsible).collapsed is True
         assert app.query_one("#repeaters-collapse", Collapsible).collapsed is True
@@ -120,8 +121,9 @@ async def main():
         channels = options(app, "channel-list")
         contacts = options(app, "contact-list")
         repeaters = options(app, "repeater-list")
-        print("after filter 'ali' -> channels:", len(channels),
-              "contacts:", len(contacts), "repeaters:", len(repeaters))
+        print(
+            "after filter 'ali' -> channels:", len(channels), "contacts:", len(contacts), "repeaters:", len(repeaters)
+        )
         assert len(channels) == 0 and len(contacts) == 1 and len(repeaters) == 0
         assert app.query_one("#contacts-collapse", Collapsible).collapsed is False
         assert app.query_one("#repeaters-collapse", Collapsible).collapsed is False
@@ -178,6 +180,7 @@ async def main():
         await mesh_sidebar.render_contacts_and_repeaters()
         await pilot.pause()
         from textual.containers import Vertical
+
         assert app.query_one("#favorites", Vertical).styles.display == "block"
         contact_favs = {o.id: o for o in options(app, "favorite-contacts")}
         repeater_favs = {o.id: o for o in options(app, "favorite-repeaters")}

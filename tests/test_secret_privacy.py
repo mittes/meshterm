@@ -1,4 +1,5 @@
 """Regression tests for P1 privacy: hidden channel secret and private-key toast."""
+
 import asyncio
 import os
 import sys
@@ -35,11 +36,14 @@ class FakeEvent:
 class FakeMC:
     class Cmds:
         async def get_channel(self, idx):
-            return FakeEvent("ok", {
-                "channel_idx": idx,
-                "channel_name": "Test",
-                "channel_secret": SECRET,
-            })
+            return FakeEvent(
+                "ok",
+                {
+                    "channel_idx": idx,
+                    "channel_name": "Test",
+                    "channel_secret": SECRET,
+                },
+            )
 
     commands = Cmds()
 
@@ -182,8 +186,7 @@ async def test_private_key_notification():
             await pilot.pause()
         check("private key set on radio", client.set_private_calls == [PRIV_KEY])
         check("private key copied to clipboard", app.copied == [PRIV_KEY])
-        check("private key not in notifications",
-              all(PRIV_KEY not in n for n in app.notices))
+        check("private key not in notifications", all(PRIV_KEY not in n for n in app.notices))
         check("backup hint shown", any("clipboard" in n.lower() for n in app.notices))
 
 

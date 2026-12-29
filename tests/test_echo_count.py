@@ -1,4 +1,5 @@
 """Test: repeater echo counting for Channel_chat (⟳ N indicator)."""
+
 import asyncio
 import os
 import sys
@@ -84,6 +85,7 @@ def rx_log(msg_hash=None, **extra):
 async def test_client_unit():
     # Controlled clock so deadlines are deterministic
     import unittest.mock as mock
+
     NOW = [1700000100.0]
     with mock.patch("time.time", side_effect=lambda: NOW[0]):
         await _client_unit_checks(NOW)
@@ -93,31 +95,26 @@ async def _client_unit_checks(NOW):
     # Hash matches the firmware/parser formula (node-name prefix included)
     c = make_client([FakeEvent(EventType.OK, {})], node_name="TestNode")
     ts = 1700000000
-    check("client: hash matches firmware formula",
-          c._echo_msg_hash(ts, "hello") == firmware_hash(ts, "hello", "TestNode"))
+    check(
+        "client: hash matches firmware formula", c._echo_msg_hash(ts, "hello") == firmware_hash(ts, "hello", "TestNode")
+    )
 
     # Name fallback: node_info empty -> mc.self_info["name"]
     c_fb = make_client([], self_info={"name": "SelfNode"})
-    check("client: name falls back to self_info",
-          c_fb._echo_msg_hash(ts, "hi") == firmware_hash(ts, "hi", "SelfNode"))
+    check("client: name falls back to self_info", c_fb._echo_msg_hash(ts, "hi") == firmware_hash(ts, "hi", "SelfNode"))
 
     # No name anywhere -> bare message (graceful degradation)
     c_none = make_client([])
-    check("client: no name -> bare message hash",
-          c_none._echo_msg_hash(ts, "hi") == firmware_hash(ts, "hi"))
+    check("client: no name -> bare message hash", c_none._echo_msg_hash(ts, "hi") == firmware_hash(ts, "hi"))
 
     # Successful send -> msg_hash returned, tracker registered, ts passed on
     c = make_client([FakeEvent(EventType.OK, {})], node_name="TestNode")
     result = await c.send_message_channel(2, "hello")
-    check("client: send returns msg_hash",
-          result == firmware_hash(c.mc.commands.sent[0][2], "hello", "TestNode"))
-    check("client: send_chan_msg got timestamp",
-          c.mc.commands.sent[0][2] is not None)
+    check("client: send returns msg_hash", result == firmware_hash(c.mc.commands.sent[0][2], "hello", "TestNode"))
+    check("client: send_chan_msg got timestamp", c.mc.commands.sent[0][2] is not None)
     check("client: tracker registered", result in c._echo_trackers)
     tr = c._echo_trackers.get(result)
-    check("client: tracker fields",
-          tr is not None and tr["chan"] == 2 and tr["count"] == 0
-          and tr["deadline"] > NOW[0])
+    check("client: tracker fields", tr is not None and tr["chan"] == 2 and tr["count"] == 0 and tr["deadline"] > NOW[0])
 
     # ERROR -> False, no tracker
     c2 = make_client([FakeEvent(EventType.ERROR, {})])
@@ -131,14 +128,12 @@ async def _client_unit_checks(NOW):
     # Scope override -> set before send, reset (None) after
     c6 = make_client([FakeEvent(EventType.OK, {})])
     await c6.send_message_channel(1, "scoped", scope="region#1")
-    check("client: scope set before send",
-          c6.mc.commands.scopes == ["region#1", None])
+    check("client: scope set before send", c6.mc.commands.scopes == ["region#1", None])
 
     # Even when the send fails, the scope is reset
     c7 = make_client([FakeEvent(EventType.ERROR, {})])
     await c7.send_message_channel(1, "x", scope="region#1")
-    check("client: scope reset on error",
-          c7.mc.commands.scopes == ["region#1", None])
+    check("client: scope reset on error", c7.mc.commands.scopes == ["region#1", None])
 
     # Echo event with matching hash -> count up + listener notified
     calls = []
@@ -152,8 +147,8 @@ async def _client_unit_checks(NOW):
 
     # Non-matching / malformed events ignored
     n_before = len(calls)
-    c.handle_rx_log_event(rx_log(msg_hash=0xdeadbeef))       # unknown hash
-    c.handle_rx_log_event(rx_log())                          # no msg_hash
+    c.handle_rx_log_event(rx_log(msg_hash=0xDEADBEEF))  # unknown hash
+    c.handle_rx_log_event(rx_log())  # no msg_hash
     c.handle_rx_log_event(FakeEvent(EventType.RX_LOG_DATA, "not a dict"))
     check("client: irrelevant events ignored", len(calls) == n_before)
 
@@ -177,11 +172,11 @@ async def _client_unit_checks(NOW):
     old = c4._register_echo_tracker(0, 1, "old")
     c4._echo_trackers[old]["deadline"] = NOW[0] - 1
     new = c4._register_echo_tracker(0, 2, "new")
-    check("client: expired pruned on register",
-          old not in c4._echo_trackers and new in c4._echo_trackers)
+    check("client: expired pruned on register", old not in c4._echo_trackers and new in c4._echo_trackers)
 
     # Expiry with 0 echoes is logged at DEBUG (mismatch diagnosable)
     import logging
+
     records = []
 
     class _Cap(logging.Handler):
@@ -201,14 +196,17 @@ async def _client_unit_checks(NOW):
     finally:
         mlog.removeHandler(cap)
         mlog.setLevel(old_level)
-    check("client: 0-echo expiry logged at DEBUG",
-          any(r.levelno == logging.DEBUG and "echo.expired" in r.getMessage()
-              for r in records))
+    check(
+        "client: 0-echo expiry logged at DEBUG",
+        any(r.levelno == logging.DEBUG and "echo.expired" in r.getMessage() for r in records),
+    )
 
     # Listener list: no duplicates, removal works
     c5 = make_client([])
+
     def listener(*a):
         pass
+
     c5.add_echo_listener(listener)
     c5.add_echo_listener(listener)
     check("client: listener not duplicated", len(c5._echo_listeners) == 1)
@@ -225,13 +223,14 @@ print("PART_A_" + ("OK" if ok else "FAILED"))
 # ---------------------------------------------------------------- Part B
 # UI-flöden: Channel_chat echo-rader.
 
+
 @with_message_listeners
 class FakeEchoClient:
     def __init__(self):
         self.store = None
         self.connected = True
         self.listeners = []
-        self.send_results = []   # nästa sändning ger detta (msg_hash eller False)
+        self.send_results = []  # nästa sändning ger detta (msg_hash eller False)
         self.send_calls = []
 
         class Cmds:
@@ -342,8 +341,7 @@ async def test_ui():
         await pilot.press("enter")
         for _ in range(5):
             await pilot.pause()
-        check("ui: scope passed to send",
-              client.send_calls[-1] == (0, "broken", "region#1"))
+        check("ui: scope passed to send", client.send_calls[-1] == (0, "broken", "region#1"))
         rows = chat.query(".chat_own_row")
         check("ui: no echo row on failure", len(rows) == 1)
         texts = [ltext(lbl) for lbl in chat.query(".chat_own")]

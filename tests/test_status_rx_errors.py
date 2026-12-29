@@ -95,33 +95,29 @@ async def main():
         # Zero received packets: no percentage (no division by zero)
         dashboard._render_status({**STATUS, "nb_recv": 0, "recv_errors": 5})
         values = row_values(table)
-        check("RX errors without nb_recv shows plain value",
-              values.get("RX errors") == "5")
+        check("RX errors without nb_recv shows plain value", values.get("RX errors") == "5")
 
         # Large counters are grouped for readability (100 000, 12 345)
-        dashboard._render_status({
-            **STATUS,
-            "nb_recv": 100000,
-            "nb_sent": 1234567,
-            "recv_flood": 98765,
-            "sent_flood": 4321,
-            "recv_direct": 1234,
-            "sent_direct": 123,
-            "direct_dups": 12345,
-            "flood_dups": 2,
-            "recv_errors": 12345,
-        })
+        dashboard._render_status(
+            {
+                **STATUS,
+                "nb_recv": 100000,
+                "nb_sent": 1234567,
+                "recv_flood": 98765,
+                "sent_flood": 4321,
+                "recv_direct": 1234,
+                "sent_direct": 123,
+                "direct_dups": 12345,
+                "flood_dups": 2,
+                "recv_errors": 12345,
+            }
+        )
         values = row_values(table)
-        check("RX/TX grouped as 100 000 recv / 1 234 567 sent",
-              values.get("RX/TX") == "100 000 recv / 1 234 567 sent")
-        check("Flood RX/TX grouped",
-              values.get("Flood RX/TX") == "98 765 / 4 321")
-        check("Direct RX/TX grouped",
-              values.get("Direct RX/TX") == "1 234 / 123")
-        check("Dups grouped",
-              values.get("Dups") == "12 345 direct / 2 flood")
-        check("RX errors grouped with percentage",
-              values.get("RX errors") == "12 345 (12%)")
+        check("RX/TX grouped as 100 000 recv / 1 234 567 sent", values.get("RX/TX") == "100 000 recv / 1 234 567 sent")
+        check("Flood RX/TX grouped", values.get("Flood RX/TX") == "98 765 / 4 321")
+        check("Direct RX/TX grouped", values.get("Direct RX/TX") == "1 234 / 123")
+        check("Dups grouped", values.get("Dups") == "12 345 direct / 2 flood")
+        check("RX errors grouped with percentage", values.get("RX errors") == "12 345 (12%)")
 
         print()
         if failures:

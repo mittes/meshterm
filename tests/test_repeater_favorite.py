@@ -25,8 +25,8 @@ from interface_modules.sidebar import MeshSidebar
 from screens.repeater import Repeater, RepeaterDashboard
 from storage import KIND_CONTACT, Store
 
-PK_A = "aa" * 32   # repeater A
-PK_B = "bb" * 32   # repeater B
+PK_A = "aa" * 32  # repeater A
+PK_B = "bb" * 32  # repeater B
 KEY_A = PK_A[:12].lower()
 KEY_B = PK_B[:12].lower()
 

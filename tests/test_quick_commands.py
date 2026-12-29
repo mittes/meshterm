@@ -68,8 +68,7 @@ async def main():
         col_right = dashboard.query_one("#rep_col_right")
         check(
             "quick section before console",
-            list(col_right.children).index(quick)
-            < list(col_right.children).index(console),
+            list(col_right.children).index(quick) < list(col_right.children).index(console),
         )
 
         # One button per command, correct ids, correct row grouping
@@ -100,9 +99,7 @@ async def main():
             check("command matches QUICK_COMMANDS[0]", command == QUICK_COMMANDS[0][1])
 
         # Click the "Time" button → {epoch} replaced by a recent timestamp
-        time_idx = next(
-            i for i, (_l, c) in enumerate(QUICK_COMMANDS) if "{epoch}" in c
-        )
+        time_idx = next(i for i, (_l, c) in enumerate(QUICK_COMMANDS) if "{epoch}" in c)
         btn = quick.query_one(f"#rep_quick_{time_idx}")
         btn.post_message(Button.Pressed(btn))
         await pilot.pause()
@@ -117,9 +114,7 @@ async def main():
 
         # Console transcript contains the sent command and the reply
         log = dashboard.query_one("#rep_console_log")
-        text = "\n".join(
-            line.text for line in log.lines if hasattr(line, "text")
-        )
+        text = "\n".join(line.text for line in log.lines if hasattr(line, "text"))
         check("transcript shows sent command", QUICK_COMMANDS[0][1] in text)
         check("transcript shows reply", "ok:" in text)
 
