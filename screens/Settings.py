@@ -383,7 +383,8 @@ class Settings(VerticalScroll):
 
     async def _port_picker_flow(self) -> None:
         """Open the port picker; selection updates client.port and config.json."""
-        ports = _port_options()
+        # Serial port probing can block for seconds; keep the event loop free.
+        ports = await asyncio.to_thread(_port_options)
         current = self.client.port
         # The current port is always listed first, even if not detected.
         if current and current not in ports:
