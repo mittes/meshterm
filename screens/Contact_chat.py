@@ -387,6 +387,11 @@ class Contact_chat(VerticalScroll):
 
     async def contact_handler(self, msg):
         """Client callback: one inbound message for this contact."""
+        # The tab may have been closed while this callback was in flight
+        # (listener lists are copied at dispatch start); the widget's DOM
+        # is gone, so bail out instead of raising on query_one/parent.
+        if not self.is_mounted:
+            return
         tabbed_content = self.app.query_one(TabbedContent)
 
         if tabbed_content.active != self.parent.id:

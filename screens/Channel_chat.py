@@ -89,6 +89,8 @@ class Channel_chat(VerticalScroll):
 
     def _echo_update(self, channel_idx, msg_hash, count):
         """Client callback: a repeater echo of one of our messages arrived."""
+        if not self.is_mounted:
+            return
         if channel_idx != self.channel_idx:
             return
         echo_id = self._echo_labels.get(msg_hash)
@@ -289,6 +291,11 @@ class Channel_chat(VerticalScroll):
 
     async def channel_handler(self, msg):
         """Client callback: one inbound message for this channel."""
+        # The tab may have been closed while this callback was in flight
+        # (listener lists are copied at dispatch start); the widget's DOM
+        # is gone, so bail out instead of raising on query_one/parent.
+        if not self.is_mounted:
+            return
         tabbed_content = self.app.query_one(TabbedContent)
 
         if tabbed_content.active != self.parent.id:
