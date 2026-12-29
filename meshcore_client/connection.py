@@ -142,11 +142,23 @@ class ConnectionMixin:
                 except Exception as e:
                     log_exception("connection.ConnectionMixin.connection_loop", e)
 
+                    # A step after _create_connection() may have failed
+                    # (appstart, contacts, ...). Close the half-open
+                    # connection, otherwise the port stays occupied and
+                    # every retry fails until it is released.
+                    old_connection = self.mc
+
                     self.mc = None
                     self.connected = False
                     self._clear_device_state()
 
                     self.notify("disconnected", f"Connect failed: {e}")
+
+                    if old_connection:
+                        try:
+                            await old_connection.disconnect()
+                        except Exception as exc:
+                            log_exception("connection.ConnectionMixin.connection_loop", exc)
 
                     await asyncio.sleep(self.retry_interval)
                     continue
