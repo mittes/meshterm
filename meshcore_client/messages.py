@@ -117,22 +117,31 @@ class MessageMixin:
         return self.contacts_messages.pop(pubkey_prefix, [])
 
     async def send_message_channel(self,channel_idx,message,scope=None):
+        if self.mc is None or not self.connected:
+            return False
         # Send with our own timestamp so the echo counter can compute the
         # same msg_hash the firmware uses on repeater echoes.
         ts = int(time.time())
         # Optional flood scope override for this send. The scope is
         # device-level and persists on the radio until changed, so set it
         # right before sending and reset it right after — otherwise other
-        # chats would inherit this channel's scope.
-        if scope:
-            await self.mc.commands.set_flood_scope(scope)
+        # chats would inherit this channel's scope. Both commands live
+        # inside the try so the reset always runs, even if setting the
+        # scope itself fails halfway.
         try:
+            if scope:
+                await self.mc.commands.set_flood_scope(scope)
             result = await self.mc.commands.send_chan_msg(
                 channel_idx, message, timestamp=ts
             )
         finally:
             if scope:
-                await self.mc.commands.set_flood_scope(None)
+                try:
+                    await self.mc.commands.set_flood_scope(None)
+                except Exception as e:
+                    # Never mask the original send result with a reset
+                    # failure (e.g. the radio dropped mid-send).
+                    log_exception("messages.send_message_channel reset scope", e)
 
         if result.type == EventType.ERROR:
             return False
@@ -165,6 +174,8 @@ class MessageMixin:
         is the code to pass to wait_for_ack(); it is None when sending
         failed or the radio did not report a code.
         """
+        if self.mc is None or not self.connected:
+            return (False, None, 0)
         result = await self.mc.commands.send_msg(public_key,message)
 
         if result.type == EventType.ERROR:
