@@ -6,12 +6,16 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
 dependencies = [
-    "textual",
-    "meshcore",
+    # Bounded below by the versions this project was developed and tested
+    # against (textual 8.2.8, meshcore 2.3.23) and above by the next major,
+    # which may contain breaking changes. Full transitive pins live in
+    # requirements.lock (regenerate with: uv pip compile pyproject.toml).
+    "textual>=8.2,<9",
+    "meshcore>=2.3.23,<2.4",
 ]
 
 [project.optional-dependencies]
-serve = ["textual-serve"]
+serve = ["textual-serve>=1.1,<2"]
 dev = ["ruff"]
 
 [tool.ruff]
