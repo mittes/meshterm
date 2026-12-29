@@ -7,7 +7,9 @@ Covers:
 """
 
 import asyncio
+import atexit
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -77,6 +79,7 @@ def repeater_buttons(app):
 
 async def main():
     data_dir = Path(tempfile.mkdtemp(prefix="meshterm-repfav-"))
+    atexit.register(shutil.rmtree, data_dir, ignore_errors=True)
     failures = []
 
     def check(name, cond):

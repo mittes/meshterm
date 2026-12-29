@@ -9,8 +9,10 @@ Covers:
 """
 
 import asyncio
+import atexit
 import json
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -137,6 +139,7 @@ def label_texts(widget) -> list[str]:
 
 async def main():
     data_dir = Path(tempfile.mkdtemp(prefix="meshterm-e2e-"))
+    atexit.register(shutil.rmtree, data_dir, ignore_errors=True)
     failures = []
 
     def check(name, cond):
