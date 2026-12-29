@@ -1,24 +1,23 @@
 import time
 
 from rich.text import Text
-from textual import on, events
+from textual import events, on
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.css.query import NoMatches, WrongType
 from textual.widgets import Button, DataTable, Input, Label, Static
 
-from screens.confirm_dialog import ConfirmDialog
 from interface_modules.sidebar import MeshSidebar
+from screens.confirm_dialog import ConfirmDialog
 from storage import KIND_CONTACT
 from widgets.full_width_table import FullWidthDataTable
 
 from .console import ConsoleMixin
-from .constants import LEFT_SECTIONS, RIGHT_SECTIONS, SECTIONS, SECTION_TITLES
+from .constants import LEFT_SECTIONS, RIGHT_SECTIONS, SECTION_TITLES, SECTIONS
 from .radio import RadioMixin
 from .renderers import SectionRenderers
 from .trace import TraceMixin
 from .widgets import SectionCollapsible
-
 
 # Per-section loading registry, keyed by the section ids from SECTIONS.
 # Each entry is (kind, fetch, renderer):
