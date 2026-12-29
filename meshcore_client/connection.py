@@ -30,9 +30,23 @@ class ConnectionMixin:
 
         Unread message buffers (channels_messages / contacts_messages) are
         intentionally preserved so reconnecting never loses messages.
+
+        ACK/echo tracking state is *not* preserved: those futures and
+        trackers belong to the dead session and could otherwise match
+        unrelated events in the next one. Pending ACK waiters get None
+        via the cancelled futures' error path (wait_for_ack).
         """
         self.channels = {}
         self.contacts = {}
+
+        # Cancel pending ACK futures so waiters wake up instead of hanging
+        # until their timeout, and drop stale ACK/echo state.
+        for future in self._ack_futures.values():
+            if not future.done():
+                future.cancel()
+        self._ack_futures.clear()
+        self._ack_early.clear()
+        self._echo_trackers.clear()
 
     async def _create_connection(self):
         """Create the MeshCore instance for the configured transport."""
