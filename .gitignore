@@ -3,7 +3,7 @@ __pycache__/
 .venv/
 venv/
 .env
-config.json
+config/config.json
 saves/
 build/
 dist/

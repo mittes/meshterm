@@ -45,7 +45,7 @@ For Bluetooth, the BLE stack (`bleak`) ships with the `meshcore` package — jus
 
 ### 3. Configure
 
-On first start MeshTerm creates `config.json` in the project root with sensible defaults:
+On first start MeshTerm creates `config/config.json` with sensible defaults:
 
 ```json
 {
@@ -133,7 +133,8 @@ meshterm/
 │       ├── login.py, radio.py, paths.py, trace.py, widgets.py, constants.py
 ├── tests/                      # Standalone test scripts (run with tests/run_all.py)
 ├── pyproject.toml              # Project metadata + ruff config
-└── config.json                 # Created on first start (port, data_dir, transport)
+└── config/                     # config.example.json + your local config.json
+    └── config.json             # Created on first start (port, data_dir, transport)
 ```
 
 ## Architecture notes

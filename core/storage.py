@@ -1,7 +1,7 @@
 """Persistence layer for MeshTerm.
 
 Stores favorites, message history and app settings as plain JSON files
-under a configurable data directory (see config.json in the project root).
+under a configurable data directory (see config/config.json in the project root).
 
 Privacy rules:
 - Channel history is keyed by a fingerprint of the channel secret
@@ -33,6 +33,8 @@ except ImportError:
 DEFAULT_DATA_DIR = "~/.local/share/meshterm"
 DEFAULT_PORT = "/dev/ttyACM0"
 CONFIG_FILENAME = "config.json"
+# config/ lives next to the core/ package, at the project root.
+CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
 
 # Maximum number of messages kept per conversation.
 MAX_HISTORY = 500
@@ -142,8 +144,8 @@ def _write_json(path: Path, data) -> None:
 
 
 def load_config(config_path: str | Path | None = None) -> dict:
-    """Read config.json (project root by default), creating it with defaults."""
-    path = Path(config_path) if config_path else Path(__file__).parent / CONFIG_FILENAME
+    """Read config/config.json (project root by default), creating it with defaults."""
+    path = Path(config_path) if config_path else CONFIG_DIR / CONFIG_FILENAME
     default = {"data_dir": DEFAULT_DATA_DIR, "port": DEFAULT_PORT}
 
     if not path.exists():
@@ -172,11 +174,11 @@ def load_config(config_path: str | Path | None = None) -> dict:
 
 
 def update_config(updates: dict, config_path: str | Path | None = None) -> dict:
-    """Merge ``updates`` into config.json (project root by default) and save.
+    """Merge ``updates`` into config/config.json (project root by default) and save.
 
     Returns the merged config. Write errors are warned about, not raised.
     """
-    path = Path(config_path) if config_path else Path(__file__).parent / CONFIG_FILENAME
+    path = Path(config_path) if config_path else CONFIG_DIR / CONFIG_FILENAME
     config = load_config(path)
     config.update(updates)
     try:
