@@ -325,6 +325,25 @@ async def test_ui():
         check("ui: timeout message", "No response" in writes_text(rl))
         check("ui: pending cleared after timeout", trace._pending_tag is None)
 
+        # 9b. Enter in the search field: exactly one match -> add to the
+        #     selection, focus stays in the input; several matches -> no-op
+        search.value = "alp"
+        search.post_message(Input.Changed(search, "alp"))
+        await settle(pilot)
+        trace.selected.clear()
+        search.focus()
+        await pilot.pause()
+        search.post_message(Input.Submitted(search, "alp"))
+        await settle(pilot)
+        check("ui: enter adds sole match", trace.selected == [KEY_A])
+        check("ui: focus kept in search input", search.has_focus)
+        search.value = ""
+        search.post_message(Input.Changed(search, ""))
+        await settle(pilot)
+        search.post_message(Input.Submitted(search, ""))
+        await settle(pilot)
+        check("ui: enter with two matches adds nothing", trace.selected == [KEY_A])
+
         # 10. Unmount -> lyssare borttagen
         check("ui: listener registered", len(client.listeners) == 1)
         await trace.on_unmount()

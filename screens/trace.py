@@ -137,6 +137,18 @@ class Trace(Vertical):
         self.selected.append(event.option.id)
         await self.render_selected()
 
+    @on(Input.Submitted, "#trace_search")
+    async def search_submitted(self, event: Input.Submitted) -> None:
+        """Enter adds the sole remaining search match to the path.
+
+        The search input keeps focus (Textual doesn't blur on submit),
+        so the next query can be typed straight away.
+        """
+        if len(self._contact_keys) != 1:
+            return
+        self.selected.append(self._contact_keys[0])
+        await self.render_selected()
+
     @on(Button.Pressed, ".trace_rm")
     async def remove_selected(self, event: Button.Pressed) -> None:
         idx = event.button.index
