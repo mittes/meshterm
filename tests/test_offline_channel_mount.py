@@ -59,7 +59,7 @@ class Client(MessageMixin):
 
 
 class Host(App):
-    CSS_PATH = PROJECT + "/css/chat.tcss"
+    CSS_PATH = PROJECT + "/interface/css/chat.tcss"
 
     def compose(self) -> ComposeResult:
         with TabbedContent():

@@ -74,11 +74,11 @@ class MeshMain(Vertical):
                 yield RichLog(id="debug_log")
 
 
-# CSS lives in css/ at the repo root (one level above this package) and is
-# split by codebase area: base reset first, then shell, sidebar, settings,
-# chat, repeater. Paths are absolute because Textual resolves relative
-# CSS_PATH entries against this module's directory.
-_CSS_DIR = Path(__file__).resolve().parent.parent / "css"
+# CSS lives in css/ next to this module and is split by codebase area: base
+# reset first, then shell, sidebar, settings, chat, repeater. Paths are
+# absolute because Textual resolves relative CSS_PATH entries against this
+# module's directory.
+_CSS_DIR = Path(__file__).resolve().parent / "css"
 
 
 class MeshTerm(App):

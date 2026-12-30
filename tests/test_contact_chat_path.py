@@ -102,7 +102,7 @@ class FakeClient:
 
 
 class Host(App):
-    CSS_PATH = PROJECT + "/css/chat.tcss"
+    CSS_PATH = PROJECT + "/interface/css/chat.tcss"
 
     def __init__(self, client):
         super().__init__()

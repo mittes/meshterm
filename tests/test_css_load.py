@@ -11,13 +11,13 @@ from textual.widgets import Button, Tooltip
 
 class T(App):
     CSS_PATH = [
-        f"{PROJ}/css/base.tcss",
-        f"{PROJ}/css/interface.tcss",
-        f"{PROJ}/css/sidebar.tcss",
-        f"{PROJ}/css/settings.tcss",
-        f"{PROJ}/css/chat.tcss",
-        f"{PROJ}/css/repeater.tcss",
-        f"{PROJ}/css/addContact.tcss",
+        f"{PROJ}/interface/css/base.tcss",
+        f"{PROJ}/interface/css/interface.tcss",
+        f"{PROJ}/interface/css/sidebar.tcss",
+        f"{PROJ}/interface/css/settings.tcss",
+        f"{PROJ}/interface/css/chat.tcss",
+        f"{PROJ}/interface/css/repeater.tcss",
+        f"{PROJ}/interface/css/addContact.tcss",
     ]
 
     def compose(self) -> ComposeResult:

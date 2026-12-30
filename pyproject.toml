@@ -22,7 +22,7 @@ serve = ["textual-serve>=1.1,<2"]
 dev = ["ruff"]
 
 [tool.setuptools]
-# Flat-layout-projektet har flera top-level-kataloger (css/, widgets/, screens/,
+# Flat-layout-projektet har flera top-level-kataloger (widgets/, screens/,
 # interface/, meshcore_client/) så setuptools auto-discovery vägrar
 # bygga. Appen körs från repo-roten (python main.py) och endast
 # meshcore_client är ett riktigt importerbart paket.

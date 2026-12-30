@@ -179,7 +179,7 @@ class FakeTraceClient:
 
 
 class Host(App):
-    CSS_PATH = [PROJECT + "/css/base.tcss", PROJECT + "/css/trace.tcss"]
+    CSS_PATH = [PROJECT + "/interface/css/base.tcss", PROJECT + "/interface/css/trace.tcss"]
 
     def compose(self) -> ComposeResult:
         with TabbedContent():

@@ -109,7 +109,7 @@ class FakeClient:
 
 
 class Host(App):
-    CSS_PATH = PROJECT + "/css/chat.tcss"
+    CSS_PATH = PROJECT + "/interface/css/chat.tcss"
 
     def __init__(self, chans, contacts):
         super().__init__()
@@ -209,7 +209,7 @@ class CloseHost(MeshTerm):
     """MeshTerm with relative CSS paths resolved for this test file."""
 
     CSS_PATH = [
-        PROJECT + "/css/" + name
+        PROJECT + "/interface/css/" + name
         for name in (
             "base.tcss",
             "interface.tcss",

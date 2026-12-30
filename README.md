@@ -106,7 +106,10 @@ meshterm/
 │   ├── interface.py            # MeshTerm app: header, tabs, routing between screens
 │   ├── sidebar.py              # Channel / contact / repeater lists
 │   ├── mention_label.py        # @mention-aware message rendering
-│   └── widgets.py              # Small shared widgets
+│   ├── widgets.py              # Small shared widgets
+│   └── css/                    # Textual styles, split by area
+│       ├── base.tcss, interface.tcss, sidebar.tcss, settings.tcss,
+│       ├── chat.tcss, repeater.tcss, addContact.tcss, trace.tcss
 ├── widgets/
 │   └── full_width_table.py     # DataTable that fills available width
 ├── screens/
@@ -126,9 +129,6 @@ meshterm/
 │       ├── formatting.py       #   Value/airtime/time-ago formatting
 │       ├── console.py          #   Password-protected CLI console
 │       ├── login.py, radio.py, paths.py, trace.py, widgets.py, constants.py
-├── css/                        # Textual styles, split by area
-│   ├── base.tcss, interface.tcss, sidebar.tcss, settings.tcss,
-│   ├── chat.tcss, repeater.tcss, addContact.tcss, trace.tcss
 ├── tests/                      # Standalone test scripts (run with tests/run_all.py)
 ├── pyproject.toml              # Project metadata + ruff config
 └── config.json                 # Created on first start (port, data_dir, transport)
@@ -143,7 +143,7 @@ meshterm/
 - Repeater CLI protocols have no request IDs, so commands are serialized through a single lock to keep replies from getting mixed up.
 - Repeater passwords and private keys are kept in memory only and never written to disk (the Bluetooth PIN in `config.json` is the exception — it is needed to reconnect).
 - Channel secrets are stored as a SHA-256 fingerprint for history keying; the UI masks them and only reveals them briefly on click.
-- Styling lives in `.tcss` files under `css/`, loaded in order by `MeshTerm.CSS_PATH`.
+- Styling lives in `.tcss` files under `interface/css/`, loaded in order by `MeshTerm.CSS_PATH`.
 - Debug logging: run with `MESHTERM_DEBUG=1` to write DEBUG-level diagnostics (raw radio frames included!) to `data_dir/meshterm_debug.log`. The file is truncated on every start.
 
 ## Development
