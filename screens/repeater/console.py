@@ -7,6 +7,7 @@ from textual.css.query import NoMatches
 from textual.widgets import Button, Collapsible, Input, RichLog, Static
 
 from .constants import QUICK_COMMANDS, QUICK_ROWS_PER_ROW
+from .formatting import _clean_cli_reply
 from .widgets import SectionCollapsible
 
 
@@ -185,5 +186,8 @@ class ConsoleMixin:
             )
             self._set_hint("console", "[red]No reply[/red]")
         else:
-            self._console_line("<", escape(reply))
+            # Strip the remote CLI's echoed prompt ("> ") so the
+            # transcript shows just the reply text, like the radio table.
+            for line in _clean_cli_reply(reply).splitlines():
+                self._console_line("<", escape(line))
             self._set_hint("console", f"[dim]Updated {time.strftime('%H:%M:%S')}[/dim]")

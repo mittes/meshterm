@@ -35,7 +35,8 @@ class FakeClient:
 
     async def repeater_cli(self, public_key, command, timeout=30):
         self.cli_calls.append((public_key, command))
-        return f"ok: {command}"
+        # The remote CLI echoes its prompt before the result line
+        return f"> ok: {command}"
 
 
 class Host(App):
@@ -117,6 +118,7 @@ async def main():
         text = "\n".join(line.text for line in log.lines if hasattr(line, "text"))
         check("transcript shows sent command", QUICK_COMMANDS[0][1] in text)
         check("transcript shows reply", "ok:" in text)
+        check("echoed prompt '>' filtered from transcript", "> ok:" not in text)
 
     print()
     if failures:
