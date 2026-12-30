@@ -136,11 +136,19 @@ class ConsoleMixin:
         if not command:
             return
 
+        # Sending disables the input (see _send_cli_command), which makes
+        # Textual blur it. Remember the focus so it can be restored after
+        # the reply arrives — typing more commands should feel seamless.
+        had_focus = inp.has_focus
+
         # Clear the input before sending — the command goes into the
         # history either way.
         inp.push_history(command)
         inp.value = ""
         await self._send_cli_command(command)
+
+        if had_focus:
+            inp.focus()
 
     async def _send_cli_command(self, command):
         """Sends a CLI command to the repeater and logs the reply in the
