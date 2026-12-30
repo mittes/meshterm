@@ -28,6 +28,9 @@ class Contact_chat(VerticalScroll):
         # Registration token for the client's message listener (not an mc
         # subscription — the client owns all inbound message events).
         self.subscription = None
+        # Registration token for the contact-book update listener that
+        # refreshes the header's saved-path label.
+        self._path_subscription = None
         self.public_key = public_key
         self.pubkey_prefix = public_key[:12].lower()
         self.contact_name = contact_name
@@ -137,6 +140,9 @@ class Contact_chat(VerticalScroll):
         # Message events come from the client's single pipeline; this
         # listener survives reconnects because client.mc is recreated there.
         self.subscription = self.client.add_contact_message_listener(self.pubkey_prefix, self.contact_handler)
+        # The radio may learn a new route for this contact (e.g. after the
+        # first flood send); refresh the header's path label when it does.
+        self._path_subscription = self.client.add_contact_update_listener(self.pubkey_prefix, self._on_contact_update)
 
         store = self.client.store
         if store and store.is_favorite(KIND_CONTACT, self.pubkey_prefix):
@@ -253,6 +259,10 @@ class Contact_chat(VerticalScroll):
             "Added to favorites" if now else "Removed from favorites",
             timeout=3,
         )
+
+    async def _on_contact_update(self, contact):
+        """Contact-book entry changed (route push): refresh the path label."""
+        self._refresh_path()
 
     def _refresh_path(self) -> None:
         """Update the header's saved-path label from the contact book."""
@@ -492,6 +502,10 @@ class Contact_chat(VerticalScroll):
         if self.subscription is not None:
             self.client.remove_contact_message_listener(self.pubkey_prefix, self.subscription)
             self.subscription = None
+
+        if self._path_subscription is not None:
+            self.client.remove_contact_update_listener(self.pubkey_prefix, self._path_subscription)
+            self._path_subscription = None
 
         # Cancel pending ACK waits and drop their state in the client.
         for code, (task, _, _) in list(self._ack_tasks.items()):

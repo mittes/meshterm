@@ -86,6 +86,11 @@ class MeshCoreClient(
         self._channel_message_listeners = {}
         self._contact_message_listeners = {}
 
+        # Contact-book update listeners (chat tabs watching a contact's
+        # saved routing path). Notified when the radio reports a route
+        # change for a contact; key: pubkey_prefix -> callbacks.
+        self._contact_update_listeners = {}
+
         # In-memory-only repeater passwords (never written to disk),
         # key: repeater's public key -> value: password
         self.remembered_passwords = {}

@@ -157,6 +157,57 @@ class DeviceMixin:
         name = self.contact_name(public_key)
         return name if name else "Unknown"
 
+    def add_contact_update_listener(self, pubkey_prefix, callback):
+        """Register an async callback for book changes on one contact.
+
+        Chat tabs use this to refresh their path label when the radio
+        learns a new route. The key is the contact's public-key prefix;
+        updates whose full key starts with it are dispatched.
+        """
+        listeners = self._contact_update_listeners.setdefault(pubkey_prefix, [])
+        if callback not in listeners:
+            listeners.append(callback)
+        return callback
+
+    def remove_contact_update_listener(self, pubkey_prefix, callback):
+        listeners = self._contact_update_listeners.get(pubkey_prefix)
+        if listeners and callback in listeners:
+            listeners.remove(callback)
+
+    async def dispatch_contact_update(self, public_key):
+        """Wake the listeners watching a contact whose book entry changed."""
+        pub = (public_key or "").lower()
+        for prefix, callbacks in list(self._contact_update_listeners.items()):
+            if not pub.startswith(prefix.lower()):
+                continue
+            for callback in list(callbacks):
+                try:
+                    await callback(self.get_contact_by_key_prefix(public_key))
+                except Exception as exc:
+                    log_exception("device.dispatch_contact_update", exc)
+
+    async def refresh_contact(self, public_key):
+        """Re-read the contact book, then notify watchers of this contact.
+
+        Route data lives only in the radio's book, so anything that may
+        have changed it (an ACK, a path-update push) has to re-fetch
+        before the UI can show the current path.
+        """
+        await self.load_contacts()
+        await self.dispatch_contact_update(public_key)
+
+    async def handle_path_update_event(self, event):
+        """The radio learned or changed a contact's route (CMD 0x81).
+
+        The push carries only the public key — the new path fields are
+        in the contact book — so re-fetch the book and wake anyone
+        displaying that contact's route.
+        """
+        pub = (event.attributes or {}).get("public_key") or (event.payload or {}).get("public_key")
+        if not pub:
+            return
+        await self.refresh_contact(pub)
+
     async def send_advert(self, flood=False):
         """Broadcast this node's advertisement.
 

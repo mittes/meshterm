@@ -123,6 +123,8 @@ class ConnectionMixin:
 
                     self.mc.subscribe(EventType.TRACE_DATA, self.handle_trace_event)
 
+                    self.mc.subscribe(EventType.PATH_UPDATE, self.handle_path_update_event)
+
                     # Needed so RX_LOG_DATA carries decrypted channel
                     # messages (message/msg_hash/sender_timestamp), which
                     # the echo counter matches against.

@@ -3,7 +3,8 @@
 Chat widgets register themselves with MeshCoreClient via
 add_channel_message_listener / add_contact_message_listener (instead of
 subscribing directly to mc), and sidebar/Settings register status listeners via
-add_status_listener. Test stubs get the same methods from here.
+add_status_listener, and chat tabs watch book changes via
+add_contact_update_listener. Test stubs get the same methods from here.
 """
 
 
@@ -15,6 +16,7 @@ def with_message_listeners(cls):
     def __init__(self, *args, **kwargs):
         self._channel_message_listeners = {}
         self._contact_message_listeners = {}
+        self._contact_update_listeners = {}
         self._status_listeners = []
         orig_init(self, *args, **kwargs)
 
@@ -39,6 +41,26 @@ def with_message_listeners(cls):
         listeners = self._contact_message_listeners.get(pubkey_prefix)
         if listeners and callback in listeners:
             listeners.remove(callback)
+
+    def add_contact_update_listener(self, pubkey_prefix, callback):
+        listeners = self._contact_update_listeners.setdefault(pubkey_prefix, [])
+        if callback not in listeners:
+            listeners.append(callback)
+        return callback
+
+    def remove_contact_update_listener(self, pubkey_prefix, callback):
+        listeners = self._contact_update_listeners.get(pubkey_prefix)
+        if listeners and callback in listeners:
+            listeners.remove(callback)
+
+    async def dispatch_contact_update(self, public_key):
+        """Mirror DeviceMixin.dispatch_contact_update for tests."""
+        pub = (public_key or "").lower()
+        for prefix, callbacks in list(self._contact_update_listeners.items()):
+            if not pub.startswith(prefix.lower()):
+                continue
+            for callback in list(callbacks):
+                await callback(self.get_contact_by_key_prefix(public_key))
 
     def add_status_listener(self, callback):
         if callback not in self._status_listeners:
@@ -91,6 +113,9 @@ def with_message_listeners(cls):
     cls.remove_channel_message_listener = remove_channel_message_listener
     cls.add_contact_message_listener = add_contact_message_listener
     cls.remove_contact_message_listener = remove_contact_message_listener
+    cls.add_contact_update_listener = add_contact_update_listener
+    cls.remove_contact_update_listener = remove_contact_update_listener
+    cls.dispatch_contact_update = dispatch_contact_update
     cls.add_status_listener = add_status_listener
     cls.remove_status_listener = remove_status_listener
     cls.notify = notify

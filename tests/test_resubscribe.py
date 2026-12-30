@@ -57,6 +57,7 @@ class Client(MessageMixin, DeviceMixin):
         self.contacts_messages = {}
         self._channel_message_listeners = {}
         self._contact_message_listeners = {}
+        self._contact_update_listeners = {}
         self._echo_listeners = []
 
     def add_echo_listener(self, listener):
