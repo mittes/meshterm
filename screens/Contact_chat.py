@@ -384,7 +384,9 @@ class Contact_chat(VerticalScroll):
             # Tab is hidden: leave the message in the client's buffer, it
             # will be mounted when the tab is shown again (see on_show).
             self.unread_count += 1
-            tabbed_content.get_tab(self.parent.id).label = (
+            tabbed_content.get_tab(
+                self.parent.id
+            ).label = (
                 f"{self.contact_name}[red]({self.unread_count})[/red][@click=app.close_tab('{self.parent.id}')]×[/]"
             )
         else:
@@ -479,9 +481,9 @@ class Contact_chat(VerticalScroll):
         """Tab became visible: mount any messages that arrived while hidden."""
         self.unread_count = 0
         self._refresh_path()
-        self.app.query_one(TabbedContent).get_tab(self.parent.id).label = (
-            f"{self.contact_name}[@click=app.close_tab('{self.parent.id}')]×[/]"
-        )
+        self.app.query_one(TabbedContent).get_tab(
+            self.parent.id
+        ).label = f"{self.contact_name}[@click=app.close_tab('{self.parent.id}')]×[/]"
 
         await self._drain_buffered()
 

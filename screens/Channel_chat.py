@@ -393,9 +393,9 @@ class Channel_chat(VerticalScroll):
     async def on_show(self):
         """Tab became visible: mount any messages that arrived while hidden."""
         self.unread_count = 0
-        self.app.query_one(TabbedContent).get_tab(self.parent.id).label = (
-            f"{self.channel_info.get('channel_name', '')}[@click=app.close_tab('{self.parent.id}')]×[/]"
-        )
+        self.app.query_one(TabbedContent).get_tab(
+            self.parent.id
+        ).label = f"{self.channel_info.get('channel_name', '')}[@click=app.close_tab('{self.parent.id}')]×[/]"
 
         await self._drain_buffered()
 
