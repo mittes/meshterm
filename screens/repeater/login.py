@@ -102,6 +102,13 @@ class RepeaterLogin(Container):
         except NoMatches:
             pass
 
+    @on(Input.Submitted, "#password")
+    async def on_password_submitted(self, event: Input.Submitted) -> None:
+        """Enter in the password field submits the login attempt."""
+        if self._busy:
+            return
+        await self._login(event.value)
+
     @on(Button.Pressed)
     async def on_button_pressed(self, event: Button.Pressed) -> None:
         if self._busy:
