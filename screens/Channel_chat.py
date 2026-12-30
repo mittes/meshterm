@@ -7,8 +7,8 @@ from textual.containers import Horizontal, HorizontalGroup, VerticalScroll
 from textual.css.query import NoMatches
 from textual.widgets import Input, Label, RichLog, Rule, TabbedContent
 
-from interface_modules.mention_label import channel_message
-from interface_modules.sidebar import MeshSidebar
+from interface.mention_label import channel_message
+from interface.sidebar import MeshSidebar
 from meshcore_client.errors import log_exception
 from screens.chat_formatting import format_timestamp
 from screens.confirm_dialog import ConfirmDialog

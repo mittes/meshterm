@@ -8,7 +8,7 @@ sys.path.insert(0, PROJ)
 from textual.app import App, ComposeResult
 from textual.command import CommandPalette
 
-from interface import MeshHeader
+from interface.interface import MeshHeader
 
 
 class T(App):

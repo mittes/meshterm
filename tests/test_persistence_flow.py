@@ -25,7 +25,7 @@ from textual.app import App, ComposeResult
 from textual.containers import Horizontal
 from textual.widgets import Checkbox, Label, OptionList, RichLog, TabbedContent, TabPane
 
-from interface_modules.sidebar import MeshSidebar
+from interface.sidebar import MeshSidebar
 from screens.Channel_chat import Channel_chat
 from storage import KIND_CHANNEL, Store, channel_fingerprint
 

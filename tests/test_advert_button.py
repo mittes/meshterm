@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 
 from meshcore import EventType
 
-from interface import MeshTerm
+from interface.interface import MeshTerm
 from meshcore_client import MeshCoreClient
 
 

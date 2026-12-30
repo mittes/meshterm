@@ -1,4 +1,6 @@
 # screens
+from pathlib import Path
+
 from textual import events, on
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical
@@ -13,7 +15,7 @@ from textual.widgets import (
     TabPane,
 )
 
-from interface_modules.sidebar import MeshSidebar
+from interface.sidebar import MeshSidebar
 from meshcore_client import MeshCoreClient
 from screens.add_contact import AddContact
 from screens.Channel_chat import Channel_chat
@@ -72,18 +74,23 @@ class MeshMain(Vertical):
                 yield RichLog(id="debug_log")
 
 
+# CSS lives in css/ at the repo root (one level above this package) and is
+# split by codebase area: base reset first, then shell, sidebar, settings,
+# chat, repeater. Paths are absolute because Textual resolves relative
+# CSS_PATH entries against this module's directory.
+_CSS_DIR = Path(__file__).resolve().parent.parent / "css"
+
+
 class MeshTerm(App):
-    # The CSS lives in css/ and is split by codebase area:
-    # base reset first, then shell, sidebar, settings, chat, repeater.
     CSS_PATH = [
-        "css/base.tcss",
-        "css/interface.tcss",
-        "css/sidebar.tcss",
-        "css/settings.tcss",
-        "css/chat.tcss",
-        "css/repeater.tcss",
-        "css/addContact.tcss",
-        "css/trace.tcss",
+        str(_CSS_DIR / "base.tcss"),
+        str(_CSS_DIR / "interface.tcss"),
+        str(_CSS_DIR / "sidebar.tcss"),
+        str(_CSS_DIR / "settings.tcss"),
+        str(_CSS_DIR / "chat.tcss"),
+        str(_CSS_DIR / "repeater.tcss"),
+        str(_CSS_DIR / "addContact.tcss"),
+        str(_CSS_DIR / "trace.tcss"),
     ]
 
     def debug(self, message):

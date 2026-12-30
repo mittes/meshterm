@@ -15,7 +15,7 @@ sys.path.insert(0, PROJECT)
 import serial.tools.list_ports as list_ports_mod
 
 import storage
-from interface import MeshTerm
+from interface.interface import MeshTerm
 from meshcore_client import MeshCoreClient
 from screens.port_picker import PortPicker
 from screens.Settings import Settings as SettingsScreen

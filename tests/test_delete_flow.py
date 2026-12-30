@@ -12,7 +12,7 @@ from textual.app import App, ComposeResult
 from textual.containers import Horizontal
 from textual.widgets import OptionList, RichLog, TabbedContent, TabPane
 
-from interface_modules.sidebar import MeshSidebar
+from interface.sidebar import MeshSidebar
 from screens.Channel_chat import Channel_chat
 from screens.confirm_dialog import ConfirmDialog
 

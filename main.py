@@ -3,7 +3,7 @@
 import logging
 import os
 
-from interface import MeshTerm
+from interface.interface import MeshTerm
 from meshcore_client import MeshCoreClient
 from meshcore_client.errors import init_error_log
 from storage import Store, load_config

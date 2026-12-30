@@ -71,7 +71,7 @@ def options(app, list_id):
 
 
 async def main():
-    from interface import MeshTerm
+    from interface.interface import MeshTerm
 
     client = StubClient()
     app = MeshTerm(client)

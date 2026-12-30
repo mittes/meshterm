@@ -7,7 +7,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.css.query import NoMatches, WrongType
 from textual.widgets import Button, DataTable, Input, Label, Static
 
-from interface_modules.sidebar import MeshSidebar
+from interface.sidebar import MeshSidebar
 from screens.confirm_dialog import ConfirmDialog
 from storage import KIND_CONTACT
 from widgets.full_width_table import FullWidthDataTable

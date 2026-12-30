@@ -10,7 +10,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from interface import MeshTerm
+from interface.interface import MeshTerm
 from meshcore_client import MeshCoreClient
 
 

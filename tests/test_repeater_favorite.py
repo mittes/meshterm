@@ -23,7 +23,7 @@ from textual.app import App, ComposeResult
 from textual.containers import Horizontal
 from textual.widgets import OptionList, RichLog
 
-from interface_modules.sidebar import MeshSidebar
+from interface.sidebar import MeshSidebar
 from screens.repeater import Repeater, RepeaterDashboard
 from storage import KIND_CONTACT, Store
 

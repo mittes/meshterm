@@ -137,9 +137,13 @@ def test_main():
         def run(self):
             captured["ran"] = True
 
-    fake_interface = types.ModuleType("interface")
+    fake_pkg = types.ModuleType("interface")
+    fake_pkg.__path__ = []
+    fake_interface = types.ModuleType("interface.interface")
     fake_interface.MeshTerm = FakeTerm
-    sys.modules["interface"] = fake_interface
+    fake_pkg.interface = fake_interface
+    sys.modules["interface"] = fake_pkg
+    sys.modules["interface.interface"] = fake_interface
     try:
         orig_load = storage.load_config
         orig_store = storage.Store
@@ -161,6 +165,7 @@ def test_main():
             storage.load_config = orig_load
             storage.Store = orig_store
     finally:
+        del sys.modules["interface.interface"]
         del sys.modules["interface"]
 
     check("main: config loaded into Store", captured.get("store_dir") == data_dir)

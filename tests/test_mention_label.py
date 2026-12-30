@@ -12,7 +12,7 @@ from textual.containers import VerticalScroll
 from textual.widget import Widget
 from textual.widgets import Input, Label
 
-from interface_modules.mention_label import MentionLabel, channel_message
+from interface.mention_label import MentionLabel, channel_message
 
 
 def test_channel_message():

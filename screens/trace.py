@@ -6,7 +6,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Input, Label, OptionList, RichLog, Static
 from textual.widgets.option_list import Option
 
-from interface_modules.widgets import SafeOptionList
+from interface.widgets import SafeOptionList
 from meshcore_client import MeshCoreClient
 
 

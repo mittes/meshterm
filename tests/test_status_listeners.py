@@ -14,8 +14,8 @@ sys.path.insert(0, PROJECT)
 
 from textual.widgets import Input, OptionList
 
-from interface import MeshTerm
-from interface_modules.sidebar import MeshSidebar
+from interface.interface import MeshTerm
+from interface.sidebar import MeshSidebar
 from meshcore_client import MeshCoreClient
 from screens.Settings import Settings as SettingsScreen
 

@@ -8,7 +8,7 @@ from textual.widget import MountError
 from textual.widgets import Button, Collapsible, Input, OptionList, RichLog, Static
 from textual.widgets.option_list import Option
 
-from interface_modules.widgets import SafeOptionList
+from interface.widgets import SafeOptionList
 from storage import KIND_CHANNEL, KIND_CONTACT, channel_fingerprint
 
 

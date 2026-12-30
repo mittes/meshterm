@@ -13,7 +13,7 @@ from message_listener_stub import with_message_listeners
 from textual.app import App, ComposeResult
 from textual.widgets import Input, Label, RichLog, TabbedContent, TabPane
 
-from interface import MeshTerm
+from interface.interface import MeshTerm
 from screens.Channel_chat import Channel_chat
 from screens.Contact_chat import Contact_chat
 

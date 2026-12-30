@@ -88,7 +88,6 @@ python serve.py   # serves the TUI on http://localhost:8080
 meshterm/
 ├── main.py                     # Entry point — loads config, creates client, runs the app
 ├── serve.py                    # Optional web server wrapper (textual-serve)
-├── interface.py                # MeshTerm app: header, tabs, routing between screens
 ├── meshcore_client/            # Radio client package (serial / TCP / BLE)
 │   ├── client.py               #   MeshCoreClient facade + public API
 │   ├── connection.py           #   Connect/retry loop, heartbeat, state cleanup
@@ -103,7 +102,8 @@ meshterm/
 │   ├── errors.py               #   Debug logging for swallowed exceptions
 │   └── utils.py                #   Shared formatting helpers
 ├── storage.py                  # Persistence: message history, favorites, settings
-├── interface_modules/
+├── interface/
+│   ├── interface.py            # MeshTerm app: header, tabs, routing between screens
 │   ├── sidebar.py              # Channel / contact / repeater lists
 │   ├── mention_label.py        # @mention-aware message rendering
 │   └── widgets.py              # Small shared widgets
