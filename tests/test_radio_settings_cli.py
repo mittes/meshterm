@@ -1,9 +1,11 @@
 """E2E test: the "Radio settings" section reads its values over the CLI.
 
-The companion protocol has no readback for radio settings, so opening
-the section runs every RADIO_CLI_COMMANDS command over the remote CLI
-and renders the replies in a table; a timeout shows "no response".
-A row's ⟳-cell re-fetches just that one value.
+The companion protocol has no readback for radio settings, so the section
+is rendered with placeholder rows on page load (no radio traffic) and the
+section's ⟳-button runs every RADIO_CLI_COMMANDS command over the remote
+CLI and renders the replies in a table; a timeout shows "no response".
+"Refresh all" skips this section. A row's ⟳-cell re-fetches just that one
+value.
 """
 
 import asyncio
@@ -74,21 +76,48 @@ async def main():
         await app.screen.mount(dashboard)
         await pilot.pause()
 
-        await dashboard._load_section("radio")
-        await pilot.pause()
-
-        # Opening the section fetches every value over the CLI right away
+        # On page load the table shows placeholder rows without radio traffic
         table = dashboard.query_one("#rep_radio")
         check(
-            "table has one row per setting",
+            "table has one row per setting on load",
             len(table.rows) == len(RADIO_CLI_COMMANDS),
         )
         joined = row_texts(table)
         for label, _cmd in RADIO_CLI_COMMANDS:
-            check(f"section shows '{label}'", label in joined)
-        check("fetch column present", "⟳" in joined)
+            check(f"section shows '{label}' on load", label in joined)
+        check("fetch column present on load", "⟳" in joined)
         check(
-            "opening the section sends one cli call per entry, in order",
+            "placeholder value in every row on load",
+            all(str(table.get_cell(key, "value")) == "-" for key in table.rows),
+        )
+        check("no cli calls on page load", client.cli_calls == [])
+
+        # "Refresh all" skips the radio section (fetched on demand instead)
+        loaded = []
+        original_load_section = dashboard._load_section
+
+        async def record_load_section(key):
+            loaded.append(key)
+
+        dashboard._load_section = record_load_section
+        await dashboard._load_all()
+        dashboard._load_section = original_load_section
+        check(
+            "'refresh all' skips the radio section",
+            "radio" not in loaded and "status" in loaded,
+        )
+
+        await dashboard._load_section("radio")
+        await pilot.pause()
+
+        # Loading the section itself fetches every value over the CLI
+        check(
+            "table still has one row per setting after load",
+            len(table.rows) == len(RADIO_CLI_COMMANDS),
+        )
+        joined = row_texts(table)
+        check(
+            "loading the section sends one cli call per entry, in order",
             [c for (_p, c) in client.cli_calls] == [cmd for (_l, cmd) in RADIO_CLI_COMMANDS],
         )
         check(
@@ -98,7 +127,10 @@ async def main():
         check("radio reply rendered", "freq=869.525000" in joined)
         check("lat reply rendered", "59.3293" in joined)
         check("timeout shows 'no response'", "no response" in joined)
-        check("no placeholders left", "–" not in joined)
+        check(
+            "no placeholder values left after load",
+            all(str(table.get_cell(key, "value")) != "-" for key in table.rows),
+        )
 
         # Clicking a row's ⟳-cell re-fetches only that value
         calls_before = len(client.cli_calls)

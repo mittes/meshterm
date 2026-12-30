@@ -17,6 +17,23 @@ from .formatting import _clean_cli_reply
 class RadioMixin:
     """Fetch and render the radio section for RepeaterDashboard."""
 
+    def _radio_table(self):
+        """Returns the cleared #rep_radio table with its columns set up."""
+        table = self.query_one("#rep_radio", FullWidthDataTable)
+        table.clear(columns=True)
+        table.add_column("Setting")
+        table.add_column("Value", key="value")
+        table.add_column(Text("", justify="center"), key="fetch", width=1)
+        return table
+
+    def init_radio_table(self):
+        """Pre-fills the table with placeholder rows (no radio traffic), so
+        the section is visible on page load; each row's ⟳-cell fetches its
+        value on demand (see on_radio_fetch_pressed)."""
+        table = self._radio_table()
+        for label, _command in RADIO_CLI_COMMANDS:
+            table.add_row(label, "-", Text("⟳", justify="center"))
+
     async def _fetch_radio_cli(self):
         """Runs every command in RADIO_CLI_COMMANDS against the repeater
         and returns a list of (label, reply) pairs. A reply is None when
@@ -29,11 +46,7 @@ class RadioMixin:
         return results
 
     def _render_radio(self, data):
-        table = self.query_one("#rep_radio", FullWidthDataTable)
-        table.clear(columns=True)
-        table.add_column("Setting")
-        table.add_column("Value", key="value")
-        table.add_column(Text("", justify="center"), key="fetch", width=1)
+        table = self._radio_table()
         for label, reply in data:
             if reply is None:
                 value = Text.from_markup("[red]no response[/red]")

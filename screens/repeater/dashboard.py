@@ -13,7 +13,7 @@ from screens.confirm_dialog import ConfirmDialog
 from widgets.full_width_table import FullWidthDataTable
 
 from .console import ConsoleMixin
-from .constants import LEFT_SECTIONS, RIGHT_SECTIONS, SECTION_TITLES, SECTIONS
+from .constants import LEFT_SECTIONS, MANUAL_SECTIONS, RIGHT_SECTIONS, SECTION_TITLES, SECTIONS
 from .radio import RadioMixin
 from .renderers import SectionRenderers
 from .trace import TraceMixin
@@ -110,6 +110,12 @@ class RepeaterDashboard(SectionRenderers, RadioMixin, TraceMixin, ConsoleMixin, 
             star = self.query_one("#rep_favorite", Label)
             star.update("[yellow]★[/yellow]")
             star.tooltip = "Remove from favorites"
+
+        # Sections excluded from "Refresh all" get their tables pre-filled
+        # with placeholder rows so they are visible without radio traffic;
+        # values are fetched individually via the row ⟳-cells.
+        if "radio" in MANUAL_SECTIONS:
+            self.init_radio_table()
 
         # No radio traffic: just shows that the console is ready and
         # which role the current login has.
@@ -240,11 +246,15 @@ class RepeaterDashboard(SectionRenderers, RadioMixin, TraceMixin, ConsoleMixin, 
     async def _load_all(self):
         # The mesh lock serializes requests anyway; sequential loading
         # avoids piled-up timeouts. Ignored if a load is already running.
+        # MANUAL_SECTIONS are skipped — they are only fetched on demand
+        # (per-row ⟳-cells, or the section's own ⟳-button).
         if self._loading:
             return
         self._loading = True
         try:
             for key in SECTIONS:
+                if key in MANUAL_SECTIONS:
+                    continue
                 await self._load_section(key)
         finally:
             self._loading = False

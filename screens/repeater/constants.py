@@ -9,6 +9,11 @@
 # no ⟳/Refresh all, but a Clear button in the bar.
 SECTIONS = ["status", "telemetry", "radio", "acl", "regions", "neighbors", "owner"]
 
+# Sections that are NOT loaded automatically by "Refresh all" (and not on
+# page load). Their tables are rendered with empty placeholder rows instead,
+# so individual values can be fetched manually, one row at a time.
+MANUAL_SECTIONS = {"radio"}
+
 # Two-column layout: main sections to the left, neighbors and owner info to the right.
 # The column split only affects layout — SECTIONS (load order) is unchanged.
 LEFT_SECTIONS = ["status", "telemetry", "radio", "acl", "regions"]
