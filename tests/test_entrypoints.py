@@ -29,7 +29,7 @@ def check(name, cond):
 
 
 def test_ble_scan():
-    import ble_scan
+    from core import ble_scan
 
     class FakeAdv:
         def __init__(self, name):
@@ -118,7 +118,7 @@ def test_serve():
 
 def test_main():
     import meshcore_client
-    import storage
+    from core import storage
 
     captured = {}
 

@@ -8,8 +8,8 @@ from textual.widget import MountError
 from textual.widgets import Button, Collapsible, Input, OptionList, RichLog, Static
 from textual.widgets.option_list import Option
 
+from core.storage import KIND_CHANNEL, KIND_CONTACT, channel_fingerprint
 from interface.widgets import SafeOptionList
-from storage import KIND_CHANNEL, KIND_CONTACT, channel_fingerprint
 
 
 class MeshSidebar(Vertical):

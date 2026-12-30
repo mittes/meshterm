@@ -4,7 +4,7 @@ from textual.containers import Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, Label, OptionList, Static
 
-from ble_scan import scan_meshcore_devices
+from core.ble_scan import scan_meshcore_devices
 from meshcore_client.errors import log_exception
 
 

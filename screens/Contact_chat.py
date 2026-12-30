@@ -7,6 +7,7 @@ from textual.containers import Horizontal, HorizontalGroup, VerticalScroll
 from textual.css.query import NoMatches
 from textual.widgets import Button, Input, Label, RichLog, Rule, Static, TabbedContent
 
+from core.storage import KIND_CONTACT
 from interface.mention_label import MentionLabel
 from interface.sidebar import MeshSidebar
 from meshcore_client import format_contact_path
@@ -14,7 +15,6 @@ from meshcore_client.errors import log_exception
 from screens.chat_formatting import format_timestamp
 from screens.confirm_dialog import ConfirmDialog
 from screens.path_dialog import PathDialog
-from storage import KIND_CONTACT
 
 
 class Contact_chat(VerticalScroll):

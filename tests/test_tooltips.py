@@ -17,8 +17,8 @@ from textual.widgets import Label, RichLog, TabbedContent, TabPane
 
 import screens.Channel_chat as ch
 import screens.Contact_chat as cc
+from core.storage import Store
 from screens.repeater import Repeater, RepeaterDashboard
-from storage import Store
 
 SECRET = b"\x11" * 16
 

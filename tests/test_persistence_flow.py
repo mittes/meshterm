@@ -25,9 +25,9 @@ from textual.app import App, ComposeResult
 from textual.containers import Horizontal
 from textual.widgets import Checkbox, Label, OptionList, RichLog, TabbedContent, TabPane
 
+from core.storage import KIND_CHANNEL, Store, channel_fingerprint
 from interface.sidebar import MeshSidebar
 from screens.Channel_chat import Channel_chat
-from storage import KIND_CHANNEL, Store, channel_fingerprint
 
 SECRET_3 = b"\x01" * 16
 SECRET_4 = b"\x02" * 16

@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from storage import MAX_HISTORY, Store, channel_fingerprint, load_config
+from core.storage import MAX_HISTORY, Store, channel_fingerprint, load_config
 
 ok = 0
 

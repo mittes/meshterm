@@ -17,9 +17,9 @@ from textual.app import App, ComposeResult
 from textual.widgets import Label, RichLog, TabbedContent, TabPane
 
 import screens.Contact_chat as cc
+from core.storage import KIND_CONTACT, Store
 from meshcore_client import MeshCoreClient
 from screens.repeater import Repeater, RepeaterDashboard
-from storage import KIND_CONTACT, Store
 
 KEY = "aa" * 32
 PREFIX = KEY[:12].lower()

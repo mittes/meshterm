@@ -3,10 +3,10 @@
 import logging
 import os
 
+from core.storage import Store, load_config
 from interface.interface import MeshTerm
 from meshcore_client import MeshCoreClient
 from meshcore_client.errors import init_error_log
-from storage import Store, load_config
 
 if __name__ == "__main__":
     cfg = load_config()

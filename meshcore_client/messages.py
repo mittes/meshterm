@@ -3,9 +3,9 @@ import time
 
 from meshcore import EventType
 
+from core.storage import KIND_CHANNEL, KIND_CONTACT, channel_fingerprint
 from meshcore_client.errors import log_exception
 from meshcore_client.utils import contact_history_prefix, normalize_ack_code
-from storage import KIND_CHANNEL, KIND_CONTACT, channel_fingerprint
 
 # Upper bound on unread messages kept per conversation while its tab is
 # closed/hidden, so an abandoned conversation cannot grow without limit.

@@ -101,7 +101,9 @@ meshterm/
 │   ├── cli.py                  #   Low-level CLI framing
 │   ├── errors.py               #   Debug logging for swallowed exceptions
 │   └── utils.py                #   Shared formatting helpers
-├── storage.py                  # Persistence: message history, favorites, settings
+├── core/                       # Non-UI infrastructure (persistence, BLE discovery)
+│   ├── storage.py              #   Message history, favorites, settings
+│   └── ble_scan.py             #   BLE scan for nearby MeshCore devices
 ├── interface/
 │   ├── interface.py            # MeshTerm app: header, tabs, routing between screens
 │   ├── sidebar.py              # Channel / contact / repeater lists

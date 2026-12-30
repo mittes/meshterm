@@ -13,11 +13,11 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.css.query import NoMatches
 from textual.widgets import Button, Checkbox, DataTable, Input, Label, Rule, Select, Static
 
+from core.storage import KIND_CHANNEL, KIND_CONTACT, channel_fingerprint, update_config
 from meshcore_client.errors import log_exception
 from screens.ble_picker import BlePicker
 from screens.confirm_dialog import ConfirmDialog
 from screens.port_picker import PortPicker
-from storage import KIND_CHANNEL, KIND_CONTACT, channel_fingerprint, update_config
 
 PRESETS_URL = "https://api.meshcore.nz/api/v1/config"
 

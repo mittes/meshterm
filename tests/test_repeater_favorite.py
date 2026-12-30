@@ -23,9 +23,9 @@ from textual.app import App, ComposeResult
 from textual.containers import Horizontal
 from textual.widgets import OptionList, RichLog
 
+from core.storage import KIND_CONTACT, Store
 from interface.sidebar import MeshSidebar
 from screens.repeater import Repeater, RepeaterDashboard
-from storage import KIND_CONTACT, Store
 
 PK_A = "aa" * 32  # repeater A
 PK_B = "bb" * 32  # repeater B
