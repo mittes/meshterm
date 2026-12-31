@@ -41,7 +41,6 @@ class Channel_chat(ChatPane):
         self._secret_revealed = False
         self._secret_timer = None
 
-
     async def _mount_own_with_echo(self, text, msg_hash):
         """Mount an own message as a row with a live repeater-echo counter.
 
@@ -53,7 +52,7 @@ class Channel_chat(ChatPane):
         await self.mount_message(row, ts=time.time())
 
         # Children can only be mounted once the row is in the DOM.
-        await row.mount(Label(text, classes="chat_own_text"))
+        await row.mount(Label(text, markup=False, classes="chat_own_text"))
         await row.mount(Label("✓", classes="chat_status chat_status_ok"))
 
         if msg_hash is not None:
@@ -152,7 +151,7 @@ class Channel_chat(ChatPane):
                     widgets.append(Label(format_timestamp(ts), classes="chat_ts"))
                 self._last_ts = ts
             if m.get("dir") == "out":
-                widgets.append(Label(m.get("text", ""), classes="chat_own"))
+                widgets.append(Label(m.get("text", ""), markup=False, classes="chat_own"))
             else:
                 widgets.append(channel_message(m.get("text", "")))
 
@@ -332,7 +331,7 @@ class Channel_chat(ChatPane):
 
         if result is False:
             await self.mount_message(
-                Label(f"{text} ⊘", classes="chat_own"),
+                Label(f"{text} ⊘", markup=False, classes="chat_own"),
                 ts=time.time(),  # own messages have no sender_timestamp
             )
             return

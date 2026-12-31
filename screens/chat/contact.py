@@ -5,7 +5,6 @@ from textual import events, on
 from textual.app import ComposeResult
 from textual.containers import Horizontal, HorizontalGroup, VerticalScroll
 from textual.css.query import NoMatches
-from textual.markup import escape
 from textual.widgets import Button, Input, Label, Rule, Static
 
 from core.storage import KIND_CONTACT
@@ -13,6 +12,7 @@ from interface.sidebar import MeshSidebar
 from meshcore_client import format_contact_path
 from meshcore_client.errors import log_exception
 from screens.chat.common import ChatPane, format_timestamp
+from screens.chat.formatting import contact_message
 from screens.confirm_dialog import ConfirmDialog
 from screens.path_dialog import PathDialog
 
@@ -41,7 +41,6 @@ class Contact_chat(ChatPane):
         self._ack_seq = 0
         self._resend_texts = {}  # button id -> message text for resending
 
-
     async def _mount_own_with_ack(self, text, code, suggested_timeout_ms):
         """Mount an own message as a row with a live ACK status indicator.
 
@@ -56,7 +55,7 @@ class Contact_chat(ChatPane):
         await self.mount_message(row, ts=time.time())
 
         # Children can only be mounted once the row is in the DOM.
-        await row.mount(Label(text, classes="chat_own_text"))
+        await row.mount(Label(text, markup=False, classes="chat_own_text"))
         await row.mount(Label("⋯", id=status_id, classes="chat_status chat_status_pending"))
         resend = Button("↻", id=button_id, classes="chat_resend", compact=True)
         resend.tooltip = "Resend"
@@ -152,9 +151,9 @@ class Contact_chat(ChatPane):
                     widgets.append(Label(format_timestamp(ts), classes="chat_ts"))
                 self._last_ts = ts
             if m.get("dir") == "out":
-                widgets.append(Label(m.get("text", ""), classes="chat_own"))
+                widgets.append(Label(m.get("text", ""), markup=False, classes="chat_own"))
             else:
-                widgets.append(Label(f"[b]{escape(self.contact_name)}[/b]\n {m.get('text', '')}"))
+                widgets.append(contact_message(self.contact_name, m.get("text", "")))
 
         if widgets:
             await messages.mount(*widgets)
@@ -356,7 +355,7 @@ class Contact_chat(ChatPane):
         """Mount all pending messages for this contact in arrival order."""
         for msg in self.client.pop_contact_messages(self.pubkey_prefix):
             await self.mount_message(
-                Label(f"[b]{escape(self.contact_name)}[/b]\n {msg.get('text', '')}"),
+                contact_message(self.contact_name, msg.get("text", "")),
                 ts=msg.get("sender_timestamp"),
             )
 
@@ -390,13 +389,13 @@ class Contact_chat(ChatPane):
 
         if not ok:
             await self.mount_message(
-                Label(f"{text} ⊘", classes="chat_own"),
+                Label(f"{text} ⊘", markup=False, classes="chat_own"),
                 ts=time.time(),  # own messages have no sender_timestamp
             )
         elif code is None:
             # Radio did not report an ACK code: nothing to track.
             await self.mount_message(
-                Label(text, classes="chat_own"),
+                Label(text, markup=False, classes="chat_own"),
                 ts=time.time(),
             )
         else:

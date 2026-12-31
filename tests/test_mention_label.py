@@ -1,4 +1,4 @@
-"""Test: clicking a sender name in chat messages inserts "@Name: " into
+"""Test: clicking a sender name in chat messages inserts "@[Name]" into
 the chat input (MentionLabel / channel_message)."""
 
 import asyncio
@@ -21,7 +21,7 @@ def test_channel_message():
     m = channel_message("Bob: hey there")
     assert isinstance(m, MentionLabel)
     assert m.mention_name == "Bob"
-    assert str(m.render()) == "Bob: hey there"
+    assert str(m.render()) == "Bob\n hey there"
 
     # Newlines are not part of the name (multi-line messages keep their
     # first line as the name only up to the first colon on that line).
@@ -33,12 +33,17 @@ def test_channel_message():
     m = channel_message("Ann:")
     assert isinstance(m, MentionLabel)
     assert m.mention_name == "Ann"
-    assert str(m.render()) == "Ann:"
+    assert str(m.render()) == "Ann\n"
 
     # Names with brackets/quotes must not break the markup.
     m = MentionLabel("Odd [name]", " hi")
     assert m.mention_name == "Odd [name]"
-    assert str(m.render()) == "Odd [name]: hi"
+    assert str(m.render()) == "Odd [name]\n hi"
+
+    # Uppercase @[Name] mentions must keep the name visible (Textual's
+    # markup.escape only escapes lowercase tag starts).
+    m = channel_message("HAL: @[DK-2880-Holle] Modtaget")
+    assert str(m.render()) == "HAL\n @[DK-2880-Holle] Modtaget"
 
     print("OK  channel_message / MentionLabel rendering")
 
@@ -62,7 +67,7 @@ class ChatApp(App):
 
 
 async def test_action_mention():
-    """action_mention inserts "@Name: " at the cursor of the nearest
+    """action_mention inserts "@[Name]" at the cursor of the nearest
     #input and focuses it."""
     app = ChatApp()
     async with app.run_test() as pilot:
@@ -73,10 +78,10 @@ async def test_action_mention():
         await pilot.pause()
 
         chat_input = app.query_one("#input", Input)
-        assert chat_input.value == "@Bob: ", chat_input.value
+        assert chat_input.value == "@[Bob]", chat_input.value
         assert app.focused is chat_input
 
-    print("OK  action_mention inserts @Name: and focuses input")
+    print("OK  action_mention inserts @[Name] and focuses input")
 
 
 async def test_click_on_name():
@@ -91,9 +96,9 @@ async def test_click_on_name():
         await pilot.pause()
 
         chat_input = app.query_one("#input", Input)
-        assert chat_input.value == "@Bob: ", chat_input.value
+        assert chat_input.value == "@[Bob]", chat_input.value
 
-    print("OK  click on name inserts @Name:")
+    print("OK  click on name inserts @[Name]")
 
 
 async def main():
