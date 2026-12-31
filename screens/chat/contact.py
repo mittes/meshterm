@@ -114,8 +114,6 @@ class Contact_chat(ChatPane):
                 pass
 
     async def on_mount(self):
-        self.debug("Contact chat started")
-
         # Message events come from the client's single pipeline; this
         # listener survives reconnects because client.mc is recreated there.
         self.subscription = self.client.add_contact_message_listener(self.pubkey_prefix, self.contact_handler)
@@ -208,7 +206,6 @@ class Contact_chat(ChatPane):
         confirmed, delete_history = result
 
         ok = await self.client.delete_contact(self.public_key)
-        self.debug(f"delete_contact({self.pubkey_prefix}): {ok}")
         if not ok:
             self.app.notify(
                 "The contact could not be deleted.",
@@ -312,7 +309,6 @@ class Contact_chat(ChatPane):
             return
 
         ok = await self.client.set_contact_path(self.public_key, value)
-        self.debug(f"set_contact_path({self.pubkey_prefix}, {value!r}): {ok}")
         if ok:
             self._refresh_path()
             self.app.notify(
@@ -328,7 +324,6 @@ class Contact_chat(ChatPane):
 
     async def _reset_to_direct(self):
         ok = await self.client.set_contact_direct(self.public_key)
-        self.debug(f"set_contact_direct({self.pubkey_prefix}): {ok}")
         if ok:
             self._refresh_path()
             self.app.notify(
@@ -344,7 +339,6 @@ class Contact_chat(ChatPane):
 
     async def _reset_to_flood(self):
         ok = await self.client.reset_contact_path(self.public_key)
-        self.debug(f"reset_contact_path({self.pubkey_prefix}): {ok}")
         if ok:
             self._refresh_path()
             self.app.notify(

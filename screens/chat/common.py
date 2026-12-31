@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from textual.containers import VerticalScroll
-from textual.widgets import Label, RichLog
+from textual.widgets import Label
 
 from screens.chat.formatting import SenderLabel
 
@@ -29,10 +29,6 @@ class ChatPane(VerticalScroll):
     # Messages arriving within this many seconds of the previous one
     # are grouped under the same timestamp header.
     TS_GAP = 300
-
-    def debug(self, message):
-        log = self.app.query_one("#debug_log", RichLog)
-        log.write(str(message))
 
     async def mount_message(self, label: Label, ts=None):
         """Mount a message label, removing the placeholder on first use.

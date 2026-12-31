@@ -17,8 +17,6 @@ sys.path.insert(0, PROJECT)
 
 from textual import events
 from textual.app import App, ComposeResult
-from textual.containers import Horizontal
-from textual.widgets import RichLog
 
 from screens.repeater import Repeater, RepeaterDashboard
 
@@ -76,8 +74,7 @@ class Host(App):
         self.client = client
 
     def compose(self) -> ComposeResult:
-        with Horizontal():
-            yield RichLog(id="debug_log")
+        return iter(())
 
 
 async def click(widget, pilot):

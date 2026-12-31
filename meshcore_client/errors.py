@@ -55,3 +55,8 @@ def init_error_log(data_dir) -> None:
 def log_exception(context: str, exc: BaseException) -> None:
     """Log a caught exception with its context and traceback (WARNING)."""
     _LOG.warning("%s: %s: %s", context, type(exc).__name__, exc, exc_info=True)
+
+
+def log_warning(context: str, message: str) -> None:
+    """Log a non-exception problem (WARNING), e.g. a failed radio command."""
+    _LOG.warning("%s: %s", context, message)

@@ -9,7 +9,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 from textual.app import App, ComposeResult
-from textual.widgets import RichLog, TabbedContent, TabPane
+from textual.widgets import TabbedContent, TabPane
 
 from screens.chat.channel import Channel_chat
 from screens.chat.contact import Contact_chat
@@ -86,8 +86,6 @@ class Host(App):
 
     def compose(self) -> ComposeResult:
         with TabbedContent():
-            with TabPane("Debug", id="debug"):
-                yield RichLog(id="debug_log")
             with TabPane("Chan", id="chan_0"):
                 yield CHAN
             with TabPane("Contact", id="contact_0"):

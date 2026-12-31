@@ -9,7 +9,6 @@ from textual.theme import Theme
 from textual.widgets import (
     Button,
     OptionList,
-    RichLog,
     Static,
     Tab,
     TabbedContent,
@@ -96,9 +95,8 @@ class MeshMain(Vertical):
         self.client = client
 
     def compose(self) -> ComposeResult:
-        with TabbedContent():
-            with TabPane("Debug", id="debug"):
-                yield RichLog(id="debug_log")
+        # Tabs (chat, trace, repeater, ...) are added at runtime.
+        yield TabbedContent()
 
 
 # CSS lives in css/ next to this module and is split by codebase area: base
@@ -119,10 +117,6 @@ class MeshTerm(App):
         str(_CSS_DIR / "addContact.tcss"),
         str(_CSS_DIR / "trace.tcss"),
     ]
-
-    def debug(self, message):
-        log = self.query_one("#debug_log", RichLog)
-        log.write(str(message))
 
     def __init__(self, client: MeshCoreClient):
         super().__init__()

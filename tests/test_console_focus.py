@@ -13,7 +13,6 @@ PROJECT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, PROJECT)
 
 from textual.app import App, ComposeResult
-from textual.widgets import RichLog
 
 from screens.repeater import Repeater, RepeaterDashboard
 from screens.repeater.console import ConsoleInput
@@ -35,7 +34,7 @@ class FakeClient:
 
 class Host(App):
     def compose(self) -> ComposeResult:
-        yield RichLog(id="debug_log")
+        return iter(())
 
 
 async def main():

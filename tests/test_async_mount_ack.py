@@ -11,7 +11,7 @@ from meshcore import EventType
 from meshcore.events import Event
 from message_listener_stub import with_message_listeners
 from textual.app import App, ComposeResult
-from textual.widgets import Input, Label, RichLog, TabbedContent, TabPane
+from textual.widgets import Input, Label, TabbedContent, TabPane
 
 from interface.interface import MeshTerm
 from screens.Channel_chat import Channel_chat
@@ -118,8 +118,6 @@ class Host(App):
 
     def compose(self) -> ComposeResult:
         with TabbedContent():
-            with TabPane("Debug", id="debug"):
-                yield RichLog(id="debug_log")
             with TabPane("Chan", id="chan_0"):
                 yield self._chans
             with TabPane("Contact", id="contact_aabb"):

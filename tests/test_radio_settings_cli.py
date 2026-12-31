@@ -17,7 +17,7 @@ sys.path.insert(0, PROJECT)
 
 from textual.app import App, ComposeResult
 from textual.coordinate import Coordinate
-from textual.widgets import DataTable, RichLog
+from textual.widgets import DataTable
 from textual.widgets._data_table import CellKey
 
 from screens.repeater import RADIO_CLI_COMMANDS, Repeater, RepeaterDashboard
@@ -49,7 +49,7 @@ class FakeClient:
 
 class Host(App):
     def compose(self) -> ComposeResult:
-        yield RichLog(id="debug_log")
+        return iter(())
 
 
 async def main():

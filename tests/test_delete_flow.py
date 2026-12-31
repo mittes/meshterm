@@ -10,7 +10,7 @@ sys.path.insert(0, PROJECT)
 from message_listener_stub import with_message_listeners
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal
-from textual.widgets import OptionList, RichLog, TabbedContent, TabPane
+from textual.widgets import OptionList, TabbedContent, TabPane
 
 from interface.sidebar import MeshSidebar
 from screens.Channel_chat import Channel_chat
@@ -100,8 +100,6 @@ class Host(App):
         with Horizontal():
             yield TestSidebar(self.client)
             with TabbedContent():
-                with TabPane("Debug", id="debug"):
-                    yield RichLog(id="debug_log")
                 with TabPane("Public", id="channel_0"):
                     yield Channel_chat(self.client, 0)
                 with TabPane("TestKanalen", id="channel_3"):

@@ -9,7 +9,7 @@ from textual.widgets import Button, Input, Label, Rule
 
 from core.storage import KIND_CHANNEL, channel_fingerprint
 from interface.sidebar import MeshSidebar
-from meshcore_client.errors import log_exception
+from meshcore_client.errors import log_exception, log_warning
 from screens.chat.common import ChatPane, format_timestamp
 from screens.chat.formatting import channel_message
 from screens.confirm_dialog import ConfirmDialog
@@ -97,7 +97,7 @@ class Channel_chat(ChatPane):
         channel_info = await self.client.mc.commands.get_channel(self.channel_idx)
 
         if channel_info.type == EventType.ERROR:
-            self.debug("kunde inte hämta channel_info")
+            log_warning("Channel_chat.on_mount", "kunde inte hämta channel_info")
         else:
             self.channel_info = channel_info.payload
             secret = (self.channel_info.get("channel_secret") or b"").hex()
@@ -296,8 +296,7 @@ class Channel_chat(ChatPane):
             return
         confirmed, delete_history = result
 
-        ok = await self.client.delete_channel(self.channel_idx)
-        self.debug(f"delete_channel({self.channel_idx}): {ok}")
+        await self.client.delete_channel(self.channel_idx)
 
         # Optionally wipe stored history and favorite entry for this channel.
         store = self.client.store

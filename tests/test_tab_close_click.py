@@ -34,8 +34,8 @@ class TabApp(App):
 
     def compose(self) -> ComposeResult:
         with TabbedContent():
-            with TabPane("Debug", id="debug"):
-                yield Static("debug content")
+            with TabPane("Main", id="main"):
+                yield Static("main content")
 
     async def on_mount(self):
         tabs = self.query_one(TabbedContent)
@@ -82,7 +82,7 @@ async def main():
             remaining = [t.id for t in app.query_one(TabbedContent).query_one(ContentTabs).query("#tabs-list > Tab")]
             check("settings tab gone after × click", "--content-tab-settings" not in remaining)
             check("other tab still present", "--content-tab-trace" in remaining)
-            check("active tab is valid", tabs.active in ("", "debug", "trace"))
+            check("active tab is valid", tabs.active in ("", "main", "trace"))
 
             # Close the remaining (now active) tab as well.
             await click_close_x(pilot, app, "trace")
@@ -91,7 +91,7 @@ async def main():
 
             remaining = [t.id for t in app.query_one(TabbedContent).query_one(ContentTabs).query("#tabs-list > Tab")]
             check("trace tab gone after × click", "--content-tab-trace" not in remaining)
-            check("debug tab still present", "--content-tab-debug" in remaining)
+            check("main tab still present", "--content-tab-main" in remaining)
     except Exception as exc:  # noqa: BLE001 - test harness reports the failure
         error = exc
 

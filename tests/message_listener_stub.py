@@ -18,7 +18,17 @@ def with_message_listeners(cls):
         self._contact_message_listeners = {}
         self._contact_update_listeners = {}
         self._status_listeners = []
+        self.channels_messages = {}
+        self.contacts_messages = {}
         orig_init(self, *args, **kwargs)
+
+    def pop_channel_messages(self, idx):
+        """Mirror MessageMixin.pop_channel_messages for stub clients."""
+        return self.channels_messages.pop(idx, [])
+
+    def pop_contact_messages(self, pubkey_prefix):
+        """Mirror MessageMixin.pop_contact_messages for stub clients."""
+        return self.contacts_messages.pop(pubkey_prefix, [])
 
     def add_channel_message_listener(self, channel_idx, callback):
         listeners = self._channel_message_listeners.setdefault(channel_idx, [])
@@ -118,6 +128,10 @@ def with_message_listeners(cls):
     cls.dispatch_contact_update = dispatch_contact_update
     cls.add_status_listener = add_status_listener
     cls.remove_status_listener = remove_status_listener
+    if not hasattr(cls, "pop_channel_messages"):
+        cls.pop_channel_messages = pop_channel_messages
+    if not hasattr(cls, "pop_contact_messages"):
+        cls.pop_contact_messages = pop_contact_messages
     cls.notify = notify
     if not hasattr(cls, "get_contact_by_key_prefix"):
         cls.get_contact_by_key_prefix = get_contact_by_key_prefix

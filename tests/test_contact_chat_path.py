@@ -19,7 +19,7 @@ sys.path.insert(0, PROJECT)
 from message_listener_stub import with_message_listeners
 from textual import events
 from textual.app import App, ComposeResult
-from textual.widgets import Input, Label, RichLog, TabbedContent, TabPane
+from textual.widgets import Input, Label, TabbedContent, TabPane
 
 import screens.Contact_chat as cc
 from screens.path_dialog import PathDialog
@@ -110,8 +110,6 @@ class Host(App):
 
     def compose(self) -> ComposeResult:
         with TabbedContent():
-            with TabPane("Debug", id="debug"):
-                yield RichLog(id="debug_log")
             with TabPane("Test", id="contact_aa"):
                 yield cc.Contact_chat(self.client, KEY, "Test")
 

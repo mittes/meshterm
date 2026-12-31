@@ -183,8 +183,6 @@ class Host(App):
 
     def compose(self) -> ComposeResult:
         with TabbedContent():
-            with TabPane("Debug", id="debug"):
-                yield RichLog(id="debug_log")
             with TabPane("Trace", id="trace"):
                 yield TRACE
 

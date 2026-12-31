@@ -14,7 +14,7 @@ sys.path.insert(0, PROJECT)
 
 from meshcore import EventType
 from textual.app import App, ComposeResult
-from textual.widgets import RichLog, TabbedContent, TabPane
+from textual.widgets import TabbedContent, TabPane
 
 from meshcore_client.messages import MessageMixin
 from screens.Channel_chat import Channel_chat
@@ -63,8 +63,6 @@ class Host(App):
 
     def compose(self) -> ComposeResult:
         with TabbedContent():
-            with TabPane("Debug", id="debug"):
-                yield RichLog(id="debug_log")
             with TabPane("Chan", id="chan_0"):
                 yield CHAN
 

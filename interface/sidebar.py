@@ -5,7 +5,7 @@ from textual.app import ComposeResult
 from textual.containers import Vertical, VerticalScroll
 from textual.css.query import NoMatches
 from textual.widget import MountError
-from textual.widgets import Button, Collapsible, Input, OptionList, RichLog, Static
+from textual.widgets import Button, Collapsible, Input, OptionList, Static
 from textual.widgets.option_list import Option
 
 from core.storage import KIND_CHANNEL, KIND_CONTACT, channel_fingerprint
@@ -45,10 +45,6 @@ class MeshSidebar(Vertical):
         self._repeater_sig = None
         self._favorite_contact_sig = None
         self._favorite_repeater_sig = None
-
-    def debug(self, message):
-        log = self.app.query_one("#debug_log", RichLog)
-        log.write(str(message))
 
     def compose(self) -> ComposeResult:
         yield Button("Trace", id="trace", classes="button", compact=True)
