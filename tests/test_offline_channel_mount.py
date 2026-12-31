@@ -101,7 +101,9 @@ async def test_offline_mount():
         for _ in range(5):
             await pilot.pause()
         texts = [str(lbl.render()) for lbl in CHAN.query("#messages > *")]
-        check("message rendered after late connect", any("Bob: hi" in t for t in texts))
+        # channel_message() renders "Name: message" as a MentionLabel with
+        # the name and body on separate lines (no colon in rendered text).
+        check("message rendered after late connect", any("Bob" in t and "hi" in t for t in texts))
 
         CHAN.on_unmount()
         check(
