@@ -2,6 +2,7 @@
     align: left bottom; /* Makes the first messages appear at the bottom */
     padding-right: 0;
     padding-left: 1;
+    padding-bottom: 1;
 }
 
 #messages_header{

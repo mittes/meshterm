@@ -157,7 +157,7 @@ class Channel_chat(ChatPane):
                 widget = self._own_label(m.get("text", ""))
             else:
                 text = m.get("text", "")
-                widget = channel_message(text, highlight=self._own_name(), hops=m.get("path_len"))
+                widget = channel_message(text, highlight=self._own_name(), hops=m.get("path_len"), scope=m.get("scope"))
             self._compact_with(widget, prev)
             prev = widget
             widgets.append(widget)
@@ -255,7 +255,7 @@ class Channel_chat(ChatPane):
         for msg in self.client.pop_channel_messages(self.channel_idx):
             text = msg.get("text", "")
             await self.mount_message(
-                channel_message(text, highlight=self._own_name(), hops=msg.get("path_len")),
+                channel_message(text, highlight=self._own_name(), hops=msg.get("path_len"), scope=msg.get("scope")),
                 ts=msg.get("sender_timestamp"),
             )
 

@@ -52,6 +52,13 @@ def test_channel_message():
     m.hide_sender()
     assert str(m.render()) == " hey"
 
+    # Scope shows after the hop count unless it is "*" (no specific scope).
+    m = channel_message("Bob: hey", hops=3, scope="#EU")
+    assert str(m.render()) == "Bob (3) (#EU)\n hey"
+    assert str(channel_message("Bob: hey", scope="#EU").render()) == "Bob (#EU)\n hey"
+    assert str(channel_message("Bob: hey", scope="*").render()) == "Bob\n hey"
+    assert str(channel_message("Bob: hey", hops=2, scope="*").render()) == "Bob (2)\n hey"
+
     print("OK  channel_message / MentionLabel rendering")
 
 

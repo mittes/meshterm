@@ -69,6 +69,7 @@ class MessageMixin:
                                 "dir": "in",
                                 "text": msg.get("text", ""),
                                 "path_len": msg.get("path_len"),
+                                "scope": msg.get("scope"),
                             }
                         ],
                     ):
