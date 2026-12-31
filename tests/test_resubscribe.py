@@ -98,7 +98,9 @@ class Host(App):
 
 
 def texts(widget):
-    return [str(lbl.render()) for lbl in widget.query("#messages > *")]
+    # MentionLabel renders "Name\nbody"; flatten whitespace so checks can
+    # match "Name body" regardless of the name/body split.
+    return [" ".join(str(lbl.render()).split()) for lbl in widget.query("#messages > *")]
 
 
 CHAN = None
@@ -128,9 +130,11 @@ async def test_pipeline_ui():
         await client.chan_msg("Bob: c2")
         for _ in range(5):
             await pilot.pause()
+        # Follow-ups from the same sender hide the name header, so match
+        # on the message body alone.
         check(
             "channel active: both rendered once",
-            sum("Bob: c1" in t for t in texts(CHAN)) == 1 and sum("Bob: c2" in t for t in texts(CHAN)) == 1,
+            sum("c1" in t for t in texts(CHAN)) == 1 and sum("c2" in t for t in texts(CHAN)) == 1,
         )
         check("channel active: buffer drained", client.pop_channel_messages(0) == [])
 
@@ -152,7 +156,7 @@ async def test_pipeline_ui():
         await pilot.pause()
         for _ in range(5):
             await pilot.pause()
-        check("hidden channel: drained on show", sum("Bob: hidden" in t for t in texts(CHAN)) == 1)
+        check("hidden channel: drained on show", sum("hidden" in t for t in texts(CHAN)) == 1)
         check("hidden channel: buffer empty", client.pop_channel_messages(0) == [])
 
         # Disconnect -> reconnect with a fresh mc; client listeners are intact.
@@ -164,7 +168,7 @@ async def test_pipeline_ui():
         await client.contact_msg("d3")
         for _ in range(5):
             await pilot.pause()
-        check("channel: delivered after reconnect", sum("Bob: after reconnect" in t for t in texts(CHAN)) == 1)
+        check("channel: delivered after reconnect", sum("after reconnect" in t for t in texts(CHAN)) == 1)
         tabs.active = "contact_aabb"
         await pilot.pause()
         for _ in range(5):
