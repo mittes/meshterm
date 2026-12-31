@@ -91,9 +91,17 @@ async def test_action_mention():
         label.action_mention()
         await pilot.pause()
 
+        await pilot.pause()
+
         chat_input = app.query_one("#input", Input)
         assert chat_input.value == "@[Bob]", chat_input.value
         assert app.focused is chat_input
+        # The inserted mention must not be selected: typing would then
+        # replace it. focus() selects the whole value, so action_mention
+        # has to collapse the selection again.
+        assert chat_input.selection.start == chat_input.selection.end, chat_input.selection
+        await pilot.press("x")
+        assert chat_input.value == "@[Bob]x", chat_input.value
 
     print("OK  action_mention inserts @[Name] and focuses input")
 

@@ -86,8 +86,23 @@ class MentionLabel(SenderLabel):
             except NoMatches:
                 node = node.parent
                 continue
-            chat_input.insert_text_at_cursor(f"@[{self.mention_name}]")
+            mention = f"@[{self.mention_name}]"
+            pos = chat_input.cursor_position
+            chat_input.insert_text_at_cursor(mention)
             chat_input.focus()
+
+            # focus() is deferred and selects the whole value on focus
+            # (select_on_focus); collapse the selection to just after the
+            # mention once that has been processed, so typing appends
+            # instead of replacing it.
+            def place_cursor(
+                chat_input=chat_input,
+                pos=pos,
+                mention=mention,  # noqa: B008
+            ) -> None:
+                chat_input.cursor_position = pos + len(mention)
+
+            chat_input.call_after_refresh(place_cursor)
             return
 
 
