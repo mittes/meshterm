@@ -138,6 +138,11 @@ class MeshCoreClient(
         # Listeners: (tag, result_dict) -> None.
         self._trace_listeners = []
 
+        # Raw radio packets as RX_LOG_DATA arrives, before any filtering
+        # (echo dedup, decryption state). The radio screen shows all of
+        # them. Listeners: (log_data_dict) -> None.
+        self._packet_listeners = []
+
     # Thin CLI delegators: the offline guard lives here, the pure command
     # logic in cli.py (which tests can call directly with any mc).
 

@@ -22,6 +22,14 @@ class EchoMixin:
         if listener in self._echo_listeners:
             self._echo_listeners.remove(listener)
 
+    def add_packet_listener(self, listener):
+        if listener not in self._packet_listeners:
+            self._packet_listeners.append(listener)
+
+    def remove_packet_listener(self, listener):
+        if listener in self._packet_listeners:
+            self._packet_listeners.remove(listener)
+
     def _own_node_name(self):
         """Our node name as the firmware knows it — it prepends
         "{name}: " to every channel message we send."""
@@ -95,6 +103,12 @@ class EchoMixin:
         log_data = event.payload
         if not isinstance(log_data, dict):
             return
+
+        # Raw packet stream for the radio screen — unfiltered, so it
+        # must run before the echo/decryption filters below.
+        for listener in list(self._packet_listeners):
+            listener(log_data)
+
         msg_hash = log_data.get("msg_hash")
         if msg_hash is None:
             return

@@ -21,6 +21,7 @@ from meshcore_client import MeshCoreClient
 from screens.add_contact import AddContact
 from screens.Channel_chat import Channel_chat
 from screens.Contact_chat import Contact_chat
+from screens.radio import Radio
 from screens.repeater import Repeater
 from screens.Settings import Settings
 from screens.trace import Trace
@@ -116,6 +117,7 @@ class MeshTerm(App):
         str(_CSS_DIR / "repeater.tcss"),
         str(_CSS_DIR / "addContact.tcss"),
         str(_CSS_DIR / "trace.tcss"),
+        str(_CSS_DIR / "radio.tcss"),
     ]
 
     def __init__(self, client: MeshCoreClient):
@@ -212,6 +214,15 @@ class MeshTerm(App):
             tab_id = "trace"
             if not tabs.query(f"#{tab_id}"):
                 new_pane = TabPane(f"Trace[@click=app.close_tab('{tab_id}')]×[/]", Trace(self.client), id=tab_id)
+                await tabs.add_pane(new_pane)
+            # Also switch to the tab if it is already open.
+            tabs.active = tab_id
+
+        if event.button.id == "radio":
+            tabs = self.query_one(TabbedContent)
+            tab_id = "radio"
+            if not tabs.query(f"#{tab_id}"):
+                new_pane = TabPane(f"Radio[@click=app.close_tab('{tab_id}')]×[/]", Radio(self.client), id=tab_id)
                 await tabs.add_pane(new_pane)
             # Also switch to the tab if it is already open.
             tabs.active = tab_id

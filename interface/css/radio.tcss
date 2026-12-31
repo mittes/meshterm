@@ -1,0 +1,17 @@
+/* Radio page: full-height packet log with an action bar below. */
+
+#radio_row {
+    height: 1fr;
+    padding: 0 1;
+}
+
+#radio_log {
+    height: 1fr;
+    border: solid $panel;
+    padding: 0 1;
+}
+
+#radio_actions {
+    height: auto;
+    margin: 1;
+}

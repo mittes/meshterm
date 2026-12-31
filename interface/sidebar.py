@@ -48,6 +48,7 @@ class MeshSidebar(Vertical):
 
     def compose(self) -> ComposeResult:
         yield Button("Trace", id="trace", classes="button", compact=True)
+        yield Button("Radio", id="radio", classes="button", compact=True)
         yield Button("Add Channel/Contact", id="add", classes="button", compact=True)
         yield Input(placeholder="Search", id="search", classes="input", compact=True)
         with VerticalScroll():
