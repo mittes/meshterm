@@ -14,5 +14,6 @@ Guidance for AI coding agents working in this repository.
 
 ## Conventions
 
+- KISS (Keep It Simple, Stupid): prefer the simplest solution that works; avoid unnecessary abstractions.
 - Linting/formatting: `ruff check .` and `ruff format .` (configured in `pyproject.toml`).
 - Tests are standalone scripts under `tests/`; run the full suite with `python tests/run_all.py`.
