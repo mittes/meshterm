@@ -151,8 +151,10 @@ class Channel_chat(ChatPane):
                 if self._last_ts is None or ts - self._last_ts >= self.TS_GAP:
                     widgets.append(Label(format_timestamp(ts), classes="chat_ts"))
                 self._last_ts = ts
-            classes = "chat_own" if m.get("dir") == "out" else None
-            widgets.append(channel_message(m.get("text", ""), classes=classes))
+            if m.get("dir") == "out":
+                widgets.append(Label(m.get("text", ""), classes="chat_own"))
+            else:
+                widgets.append(channel_message(m.get("text", "")))
 
         if widgets:
             await messages.mount(*widgets)
