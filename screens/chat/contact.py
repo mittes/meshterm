@@ -153,7 +153,8 @@ class Contact_chat(ChatPane):
             if m.get("dir") == "out":
                 widgets.append(Label(m.get("text", ""), markup=False, classes="chat_own"))
             else:
-                widgets.append(contact_message(self.contact_name, m.get("text", "")))
+                text = m.get("text", "")
+                widgets.append(contact_message(self.contact_name, text, classes=self._mention_classes(text)))
 
         if widgets:
             await messages.mount(*widgets)
@@ -354,8 +355,9 @@ class Contact_chat(ChatPane):
     async def _drain_buffered(self):
         """Mount all pending messages for this contact in arrival order."""
         for msg in self.client.pop_contact_messages(self.pubkey_prefix):
+            text = msg.get("text", "")
             await self.mount_message(
-                contact_message(self.contact_name, msg.get("text", "")),
+                contact_message(self.contact_name, text, classes=self._mention_classes(text)),
                 ts=msg.get("sender_timestamp"),
             )
 

@@ -153,7 +153,8 @@ class Channel_chat(ChatPane):
             if m.get("dir") == "out":
                 widgets.append(Label(m.get("text", ""), markup=False, classes="chat_own"))
             else:
-                widgets.append(channel_message(m.get("text", "")))
+                text = m.get("text", "")
+                widgets.append(channel_message(text, classes=self._mention_classes(text)))
 
         if widgets:
             await messages.mount(*widgets)
@@ -246,8 +247,9 @@ class Channel_chat(ChatPane):
     async def _drain_buffered(self):
         """Mount all pending messages for this channel in arrival order."""
         for msg in self.client.pop_channel_messages(self.channel_idx):
+            text = msg.get("text", "")
             await self.mount_message(
-                channel_message(msg.get("text", "")),
+                channel_message(text, classes=self._mention_classes(text)),
                 ts=msg.get("sender_timestamp"),
             )
 

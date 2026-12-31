@@ -82,6 +82,14 @@
     background: $surface
 }
 
+/* Inbound message containing our display name */
+#messages .chat_mention {
+    width: 100%;
+    background: $boost;
+    border-left: solid $accent;
+    padding-left: 1;
+}
+
 .chatinput{
     padding: 1;
     height: 3;
