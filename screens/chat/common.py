@@ -64,13 +64,6 @@ class ChatPane(VerticalScroll):
         """Our node's display name, if known yet."""
         return (getattr(self.client, "node_info", None) or {}).get("name") or ""
 
-    def _mention_classes(self, text: str, base: str = "") -> str:
-        """Add the mention class when an inbound message contains our name."""
-        name = self._own_name()
-        if name and name.lower() in text.lower():
-            return f"{base} chat_mention".strip()
-        return base
-
     def _tab_title(self) -> str:
         raise NotImplementedError
 

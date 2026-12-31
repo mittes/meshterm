@@ -154,7 +154,7 @@ class Channel_chat(ChatPane):
                 widgets.append(Label(m.get("text", ""), markup=False, classes="chat_own"))
             else:
                 text = m.get("text", "")
-                widgets.append(channel_message(text, classes=self._mention_classes(text)))
+                widgets.append(channel_message(text, highlight=self._own_name()))
 
         if widgets:
             await messages.mount(*widgets)
@@ -249,7 +249,7 @@ class Channel_chat(ChatPane):
         for msg in self.client.pop_channel_messages(self.channel_idx):
             text = msg.get("text", "")
             await self.mount_message(
-                channel_message(text, classes=self._mention_classes(text)),
+                channel_message(text, highlight=self._own_name()),
                 ts=msg.get("sender_timestamp"),
             )
 

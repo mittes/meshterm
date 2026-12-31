@@ -154,7 +154,7 @@ class Contact_chat(ChatPane):
                 widgets.append(Label(m.get("text", ""), markup=False, classes="chat_own"))
             else:
                 text = m.get("text", "")
-                widgets.append(contact_message(self.contact_name, text, classes=self._mention_classes(text)))
+                widgets.append(contact_message(self.contact_name, text, highlight=self._own_name()))
 
         if widgets:
             await messages.mount(*widgets)
@@ -357,7 +357,7 @@ class Contact_chat(ChatPane):
         for msg in self.client.pop_contact_messages(self.pubkey_prefix):
             text = msg.get("text", "")
             await self.mount_message(
-                contact_message(self.contact_name, text, classes=self._mention_classes(text)),
+                contact_message(self.contact_name, text, highlight=self._own_name()),
                 ts=msg.get("sender_timestamp"),
             )
 

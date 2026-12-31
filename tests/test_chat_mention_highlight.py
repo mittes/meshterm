@@ -1,4 +1,5 @@
-"""Test: inbound messages containing our display name get marked."""
+"""Test: every message uses the bubble style; mentions of our display
+name are highlighted in the message text itself."""
 
 import asyncio
 import os
@@ -10,7 +11,6 @@ from textual.app import App, ComposeResult
 from textual.widgets import RichLog, TabbedContent, TabPane
 
 from screens.chat.channel import Channel_chat
-from screens.chat.common import ChatPane
 from screens.chat.contact import Contact_chat
 
 NAME = "DK-2880-Holle"
@@ -116,21 +116,41 @@ async def main():
         await CONTACT._drain_buffered()
         await pilot.pause()
 
-        pane = ChatPane()
-        pane.client = client
-        assert pane._mention_classes("Nothing here") == ""
-        assert pane._mention_classes(f"Hi @[{NAME}]") == "chat_mention"
-        assert pane._mention_classes(f"hi @[{NAME.lower()}]") == "chat_mention"
+        def content_text(widget):
+            content = widget.content
+            return content.plain if hasattr(content, "plain") else str(content)
 
-        chan_labels = list(CHAN.query("#messages > *"))
-        assert sum("chat_mention" in w.classes for w in chan_labels) == 2
-        assert not any("chat_mention" in w.classes and "chat_own" in w.classes for w in chan_labels)
+        def mention_ranges(widget):
+            """Spans styled as a mention (our display name in the text)."""
+            spans = getattr(widget.content, "spans", [])
+            return [(s.start, s.end) for s in spans if "39FF14" in str(s.style)]
 
-        contact_labels = list(CONTACT.query("#messages > *"))
-        assert sum("chat_mention" in w.classes for w in contact_labels) == 2
-        assert not any("chat_mention" in w.classes and "chat_own" in w.classes for w in contact_labels)
+        def bubbles(pane):
+            return [w for w in pane.query("#messages > *") if "chat_ts" not in w.classes]
 
-    print("ALL OK — display-name mention highlighting")
+        # Every message gets the bubble style; own messages keep chat_own.
+        chan_labels = bubbles(CHAN)
+        contact_labels = bubbles(CONTACT)
+        for labels in (chan_labels, contact_labels):
+            assert labels and all("chat_msg" in w.classes or "chat_own" in w.classes for w in labels)
+            assert sum("chat_own" in w.classes for w in labels) == 1
+
+        # Inbound messages containing our display name (any case) highlight
+        # exactly the name in the text; others have no highlight.
+        for widget in [*chan_labels, *contact_labels]:
+            if "chat_own" in widget.classes:
+                assert not mention_ranges(widget)
+                continue
+            text = content_text(widget).lower()
+            if NAME.lower() in text:
+                ranges = mention_ranges(widget)
+                assert len(ranges) == 1, content_text(widget)
+                start, end = ranges[0]
+                assert content_text(widget)[start:end].lower() == NAME.lower()
+            else:
+                assert not mention_ranges(widget)
+
+        print("ALL OK — bubble style + display-name mention highlighting")
 
 
 asyncio.run(main())
