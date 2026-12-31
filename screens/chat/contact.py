@@ -8,11 +8,11 @@ from textual.css.query import NoMatches
 from textual.widgets import Button, Input, Label, Rule, Static
 
 from core.storage import KIND_CONTACT
-from interface.mention_label import MentionLabel
 from interface.sidebar import MeshSidebar
 from meshcore_client import format_contact_path
 from meshcore_client.errors import log_exception
 from screens.chat.common import ChatPane, format_timestamp
+from screens.chat.mention_label import MentionLabel
 from screens.confirm_dialog import ConfirmDialog
 from screens.path_dialog import PathDialog
 
