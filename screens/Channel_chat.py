@@ -18,7 +18,7 @@ from screens.confirm_dialog import ConfirmDialog
 class Channel_chat(VerticalScroll):
     # Messages arriving within this many seconds of the previous one
     # are grouped under the same timestamp header.
-    TS_GAP = 120
+    TS_GAP = 300
 
     def __init__(self, client, channel_idx):
         super().__init__()

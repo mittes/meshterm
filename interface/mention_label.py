@@ -33,7 +33,7 @@ class MentionLabel(Label):
         """
         super().__init__(**kwargs)
         self.mention_name = name
-        self.update(f"[b][@click=mention]{escape(name)}:[/][/b]{body}")
+        self.update(f"[b][@click=mention]{escape(name)}[/][/b]\n{body}")
 
     def action_mention(self) -> None:
         """Insert ``@Name: `` into the chat input this message belongs to.
@@ -49,7 +49,7 @@ class MentionLabel(Label):
             except NoMatches:
                 node = node.parent
                 continue
-            chat_input.insert_text_at_cursor(f"@{self.mention_name}: ")
+            chat_input.insert_text_at_cursor(f"@[{self.mention_name}]: ")
             chat_input.focus()
             return
 

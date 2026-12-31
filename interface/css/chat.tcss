@@ -95,8 +95,13 @@
 #input_row #input {
     width: 1fr;
 }
+#input_row #input > .input--placeholder {
+    color:$accent;
+}
 
 #input_row Button {
-    min-width: 8;
-    margin-left: 1;
+    min-width: 10;
+    margin-left: 0;
+    color: black;
+    background:$accent;
 }
