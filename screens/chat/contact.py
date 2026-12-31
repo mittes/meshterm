@@ -158,7 +158,7 @@ class Contact_chat(ChatPane):
 
         if widgets:
             await messages.mount(*widgets)
-            messages.scroll_end(animate=False)
+            self.scroll_to_bottom()
 
     def _update_save_toggle(self) -> None:
         store = self.client.store

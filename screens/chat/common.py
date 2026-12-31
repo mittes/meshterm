@@ -48,7 +48,17 @@ class ChatPane(VerticalScroll):
             self._last_ts = ts
 
         await messages.mount(label)
-        messages.scroll_end(animate=False)
+        self.scroll_to_bottom()
+
+    def scroll_to_bottom(self):
+        """Scroll the messages pane to the newest message.
+
+        Deferred to after the next layout pass: right after mounting (e.g.
+        when a chat tab is opened) the container still has zero virtual
+        size, so an immediate scroll_end would be a no-op.
+        """
+        messages = self.query_one("#messages", VerticalScroll)
+        self.call_after_refresh(messages.scroll_end, animate=False)
 
     def _own_name(self) -> str:
         """Our node's display name, if known yet."""
