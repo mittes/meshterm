@@ -11,7 +11,7 @@ from core.storage import KIND_CHANNEL, channel_fingerprint
 from interface.sidebar import MeshSidebar
 from meshcore_client.errors import log_exception
 from screens.chat.common import ChatPane, format_timestamp
-from screens.chat.mention_label import channel_message
+from screens.chat.formatting import channel_message
 from screens.confirm_dialog import ConfirmDialog
 
 

@@ -5,6 +5,7 @@ from textual import events, on
 from textual.app import ComposeResult
 from textual.containers import Horizontal, HorizontalGroup, VerticalScroll
 from textual.css.query import NoMatches
+from textual.markup import escape
 from textual.widgets import Button, Input, Label, Rule, Static
 
 from core.storage import KIND_CONTACT
@@ -12,7 +13,6 @@ from interface.sidebar import MeshSidebar
 from meshcore_client import format_contact_path
 from meshcore_client.errors import log_exception
 from screens.chat.common import ChatPane, format_timestamp
-from screens.chat.mention_label import MentionLabel
 from screens.confirm_dialog import ConfirmDialog
 from screens.path_dialog import PathDialog
 
@@ -154,7 +154,7 @@ class Contact_chat(ChatPane):
             if m.get("dir") == "out":
                 widgets.append(Label(m.get("text", ""), classes="chat_own"))
             else:
-                widgets.append(MentionLabel(self.contact_name, f" {m.get('text', '')}"))
+                widgets.append(Label(f"[b]{escape(self.contact_name)}[/b]\n {m.get('text', '')}"))
 
         if widgets:
             await messages.mount(*widgets)
@@ -356,7 +356,7 @@ class Contact_chat(ChatPane):
         """Mount all pending messages for this contact in arrival order."""
         for msg in self.client.pop_contact_messages(self.pubkey_prefix):
             await self.mount_message(
-                MentionLabel(self.contact_name, f" {msg.get('text', '')}"),
+                Label(f"[b]{escape(self.contact_name)}[/b]\n {msg.get('text', '')}"),
                 ts=msg.get("sender_timestamp"),
             )
 
