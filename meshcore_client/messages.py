@@ -138,6 +138,9 @@ class MessageMixin:
         # scope itself fails halfway.
         try:
             if scope:
+                # Register the name so echoes/relays of this scope get
+                # tagged on receipt even before the send-reset runs.
+                self.register_scope(scope)
                 await self.mc.commands.set_flood_scope(scope)
             result = await self.mc.commands.send_chan_msg(channel_idx, message, timestamp=ts)
         finally:

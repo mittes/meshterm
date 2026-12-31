@@ -218,6 +218,9 @@ class Channel_chat(ChatPane):
         if scope and len(scope.encode("utf-8")) >= 31:
             return
         store.set_channel_scope(KIND_CHANNEL, key, scope)
+        # Teach the parser the new name so incoming messages sent under
+        # this scope get tagged even before we send one ourselves.
+        self.client.register_scope(scope)
 
     def _fav_key(self) -> str | None:
         """Fingerprint of the channel secret; None until it has been fetched."""

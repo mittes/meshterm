@@ -367,3 +367,15 @@ class Store:
 
     def set_channel_scope(self, kind: str, key: str, scope: str) -> None:
         self.set_setting(self._scope_setting_key(kind, key), scope or "")
+
+    def all_channel_scopes(self) -> list[str]:
+        """Every configured channel flood scope override, deduplicated.
+
+        Used to re-register scopes with the meshcore parser on connect.
+        """
+        prefix = "channel_scope:"
+        scopes: list[str] = []
+        for key, value in self._settings.items():
+            if key.startswith(prefix) and value and value not in scopes:
+                scopes.append(value)
+        return scopes

@@ -254,7 +254,40 @@ class SettingsMixin:
         except Exception as exc:
             log_exception("settings.SettingsMixin.set_default_flood_scope", exc)
             return False
+        self.register_scope(scope)
         return True
+
+    def register_scope(self, scope):
+        """Teach the meshcore parser to recognize a scope name.
+
+        The parser only tags a received packet with a scope when the
+        name's derived key matches the packet's transport code; an
+        unregistered name leaves the ``scope`` field of incoming channel
+        messages unset.
+        """
+        if self.mc is None or not scope or scope in ("*", "0", "None"):
+            return
+        try:
+            self.mc.add_known_scope(scope)
+        except Exception as exc:
+            log_exception("settings.SettingsMixin.register_scope", exc)
+
+    async def _register_known_scopes(self):
+        """Re-register every known scope on connect.
+
+        The parser lives on the per-connection MeshCore instance, so
+        the scope registry is empty after every reconnect.
+        """
+        try:
+            res = await self.mc.commands.get_default_flood_scope()
+            if res.type != EventType.ERROR:
+                self.register_scope((res.payload or {}).get("scope_name"))
+        except Exception as exc:
+            log_exception("settings.SettingsMixin._register_known_scopes", exc)
+        store = getattr(self, "store", None)
+        if store is not None:
+            for scope in store.all_channel_scopes():
+                self.register_scope(scope)
 
     async def set_private_key(self, key_hex):
         if self.mc is None or not self.connected:

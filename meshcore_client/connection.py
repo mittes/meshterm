@@ -172,6 +172,7 @@ class ConnectionMixin:
 
                     await self.load_contacts()
                     await self.load_channels()
+                    await self._register_known_scopes()
 
                     self.connected = True
                     self.disconnected_event = False
