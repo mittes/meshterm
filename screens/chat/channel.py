@@ -49,6 +49,7 @@ class Channel_chat(ChatPane):
         echo trackers (None when the send failed or tracking is off).
         """
         row = Horizontal(classes="chat_own_row")
+        row.sender = self._own_name()
         await self.mount_message(row, ts=time.time())
 
         # Children can only be mounted once the row is in the DOM.
@@ -144,17 +145,22 @@ class Channel_chat(ChatPane):
             await self.query_one("#placeholder").remove()
 
         widgets = []
+        prev = None
         for m in store.load_history(KIND_CHANNEL, key):
             ts = m.get("ts")
             if ts is not None:
                 if self._last_ts is None or ts - self._last_ts >= self.TS_GAP:
-                    widgets.append(Label(format_timestamp(ts), classes="chat_ts"))
+                    prev = Label(format_timestamp(ts), classes="chat_ts")
+                    widgets.append(prev)
                 self._last_ts = ts
             if m.get("dir") == "out":
-                widgets.append(Label(m.get("text", ""), markup=False, classes="chat_own"))
+                widget = self._own_label(m.get("text", ""))
             else:
                 text = m.get("text", "")
-                widgets.append(channel_message(text, highlight=self._own_name()))
+                widget = channel_message(text, highlight=self._own_name())
+            self._compact_with(widget, prev)
+            prev = widget
+            widgets.append(widget)
 
         if widgets:
             await messages.mount(*widgets)
@@ -332,10 +338,8 @@ class Channel_chat(ChatPane):
         input.focus()
 
         if result is False:
-            await self.mount_message(
-                Label(f"{text} ⊘", markup=False, classes="chat_own"),
-                ts=time.time(),  # own messages have no sender_timestamp
-            )
+            # Own messages have no sender_timestamp.
+            await self.mount_message(self._own_label(f"{text} ⊘"), ts=time.time())
             return
 
         await self._mount_own_with_echo(text, result)

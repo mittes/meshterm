@@ -60,11 +60,16 @@ def channel_message(text: str, highlight: str = "", **kwargs) -> Label:
     match = _NAME_RE.match(text)
     if match is None:
         return Label(_highlight(Content(text), highlight), markup=False, classes="chat_msg", **kwargs)
-    return MentionLabel(match.group(1)[:-1], text[match.end() :], highlight=highlight, classes="chat_msg", **kwargs)
+    name = match.group(1)[:-1]
+    label = MentionLabel(name, text[match.end() :], highlight=highlight, classes="chat_msg", **kwargs)
+    label.sender = name
+    return label
 
 
 def contact_message(name: str, text: str, highlight: str = "", **kwargs) -> Label:
     """Build a label for an incoming contact message (bold name + text)."""
     header = Content.from_markup(f"[b]{escape(name)}[/b]\n")
     body = _highlight(Content(f" {text}"), highlight)
-    return Label(header.append(body), classes="chat_msg", **kwargs)
+    label = Label(header.append(body), classes="chat_msg", **kwargs)
+    label.sender = name
+    return label

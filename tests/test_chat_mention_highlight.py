@@ -1,5 +1,6 @@
 """Test: every message uses the bubble style; mentions of our display
-name are highlighted in the message text itself."""
+name are highlighted in the message text itself; consecutive messages
+from the same sender stack flush (no gap) until someone else posts."""
 
 import asyncio
 import os
@@ -99,7 +100,10 @@ async def main():
         {"ts": 2, "dir": "in", "text": f"HAL: @[{NAME}] Modtaget"},
         {"ts": 3, "dir": "in", "text": "Ann: hello there"},
     ]
-    buffered = [{"text": f"Bob: @{NAME.lower()} hi", "sender_timestamp": 4}]
+    buffered = [
+        {"text": f"Bob: @{NAME.lower()} hi", "sender_timestamp": 4},
+        {"text": "Bob: hej again", "sender_timestamp": 5},
+    ]
     client = Client(history, buffered)
     CHAN = Channel_chat(client, 0)
     CONTACT = Contact_chat(client, KEY, "Bob")
@@ -134,6 +138,24 @@ async def main():
         for labels in (chan_labels, contact_labels):
             assert labels and all("chat_msg" in w.classes or "chat_own" in w.classes for w in labels)
             assert sum("chat_own" in w.classes for w in labels) == 1
+
+        # Consecutive same-sender messages stack flush (chat_compact),
+        # any message from another sender (or a timestamp header) in
+        # between keeps the normal gap. Check every neighbor pair in the
+        # DOM directly.
+        for pane in (CHAN, CONTACT):
+            rows = [w for w in pane.query("#messages > *")]
+            prev = None
+            for w in rows:
+                prev_sender = getattr(prev, "sender", None)
+                same = prev_sender is not None and prev_sender == getattr(w, "sender", None)
+                if same and "chat_ts" not in w.classes:
+                    assert "chat_compact" in w.classes, (pane, w)
+                elif "chat_compact" in w.classes:
+                    raise AssertionError((pane, w))
+                prev = w
+        # The two buffered Bob messages actually demonstrate the pairing.
+        assert any("chat_compact" in w.classes for w in chan_labels)
 
         # Inbound messages containing our display name (any case) highlight
         # exactly the name in the text; others have no highlight.

@@ -64,6 +64,13 @@
     padding-right: 1;
     margin-top: 1;
 }
+
+/* Consecutive messages from the same sender stack flush against
+   each other; any other message in between restores the gap. */
+
+#messages .chat_compact {
+    margin-top: 0;
+}
 #messages .chat_status {
     width: auto;
     padding: 0 1;

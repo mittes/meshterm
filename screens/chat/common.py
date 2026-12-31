@@ -37,6 +37,8 @@ class ChatPane(VerticalScroll):
 
         If ts is given and the message is more than TS_GAP seconds after
         the previously mounted one, a timestamp header is mounted first.
+        Labels carry a ``sender`` attribute; consecutive messages from the
+        same sender stack flush (see _compact_with).
         """
         messages = self.query_one("#messages", VerticalScroll)
         if self.query("#placeholder"):
@@ -47,8 +49,25 @@ class ChatPane(VerticalScroll):
                 await messages.mount(Label(format_timestamp(ts), classes="chat_ts"))
             self._last_ts = ts
 
+        self._compact_with(label, messages.children[-1] if messages.children else None)
         await messages.mount(label)
         self.scroll_to_bottom()
+
+    @staticmethod
+    def _compact_with(widget, prev):
+        """Flag widget to stack flush against the previous message when
+        both come from the same sender. Any other message (or a timestamp
+        header) in between leaves the normal gap in place.
+        """
+        sender = getattr(widget, "sender", None)
+        if sender is not None and getattr(prev, "sender", None) == sender:
+            widget.add_class("chat_compact")
+
+    def _own_label(self, text: str) -> Label:
+        """Own outgoing message label, tagged with our sender name."""
+        label = Label(text, markup=False, classes="chat_own")
+        label.sender = self._own_name()
+        return label
 
     def scroll_to_bottom(self):
         """Scroll the messages pane to the newest message.

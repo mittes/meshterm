@@ -52,6 +52,7 @@ class Contact_chat(ChatPane):
         button_id = f"ack_resend_{self._ack_seq}"
 
         row = Horizontal(classes="chat_own_row")
+        row.sender = self._own_name()
         await self.mount_message(row, ts=time.time())
 
         # Children can only be mounted once the row is in the DOM.
@@ -144,17 +145,22 @@ class Contact_chat(ChatPane):
             await self.query_one("#placeholder").remove()
 
         widgets = []
+        prev = None
         for m in store.load_history(KIND_CONTACT, self.pubkey_prefix):
             ts = m.get("ts")
             if ts is not None:
                 if self._last_ts is None or ts - self._last_ts >= self.TS_GAP:
-                    widgets.append(Label(format_timestamp(ts), classes="chat_ts"))
+                    prev = Label(format_timestamp(ts), classes="chat_ts")
+                    widgets.append(prev)
                 self._last_ts = ts
             if m.get("dir") == "out":
-                widgets.append(Label(m.get("text", ""), markup=False, classes="chat_own"))
+                widget = self._own_label(m.get("text", ""))
             else:
                 text = m.get("text", "")
-                widgets.append(contact_message(self.contact_name, text, highlight=self._own_name()))
+                widget = contact_message(self.contact_name, text, highlight=self._own_name())
+            self._compact_with(widget, prev)
+            prev = widget
+            widgets.append(widget)
 
         if widgets:
             await messages.mount(*widgets)
@@ -390,16 +396,11 @@ class Contact_chat(ChatPane):
         input.focus()
 
         if not ok:
-            await self.mount_message(
-                Label(f"{text} ⊘", markup=False, classes="chat_own"),
-                ts=time.time(),  # own messages have no sender_timestamp
-            )
+            # Own messages have no sender_timestamp.
+            await self.mount_message(self._own_label(f"{text} ⊘"), ts=time.time())
         elif code is None:
             # Radio did not report an ACK code: nothing to track.
-            await self.mount_message(
-                Label(text, markup=False, classes="chat_own"),
-                ts=time.time(),
-            )
+            await self.mount_message(self._own_label(text), ts=time.time())
         else:
             await self._mount_own_with_ack(text, code, suggested_timeout)
 
