@@ -7,6 +7,8 @@ from datetime import datetime
 from textual.containers import VerticalScroll
 from textual.widgets import Label, RichLog
 
+from screens.chat.formatting import SenderLabel
+
 
 def format_timestamp(ts):
     """Format a unix timestamp: time only for today, date+time otherwise."""
@@ -56,12 +58,15 @@ class ChatPane(VerticalScroll):
     @staticmethod
     def _compact_with(widget, prev):
         """Flag widget to stack flush against the previous message when
-        both come from the same sender. Any other message (or a timestamp
-        header) in between leaves the normal gap in place.
+        both come from the same sender; the sender name is only shown
+        above the first message of the group. Any other message (or a
+        timestamp header) in between leaves the normal gap in place.
         """
         sender = getattr(widget, "sender", None)
         if sender is not None and getattr(prev, "sender", None) == sender:
             widget.add_class("chat_compact")
+            if isinstance(widget, SenderLabel):
+                widget.hide_sender()
 
     def _own_label(self, text: str) -> Label:
         """Own outgoing message label, tagged with our sender name."""

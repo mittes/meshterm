@@ -24,7 +24,30 @@ def _highlight(content: Content, name: str) -> Content:
     return content
 
 
-class MentionLabel(Label):
+class SenderLabel(Label):
+    """Incoming chat message: bold sender name above the body.
+
+    ``hide_sender()`` drops the name header, used when the message
+    directly follows another one from the same sender.
+    """
+
+    def __init__(self, name: str, body: Content, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self.sender = name
+        self._name = name
+        self._body = body
+        self.update(self._content(with_name=True))
+
+    def _content(self, with_name: bool) -> Content:
+        if not with_name:
+            return self._body
+        return Content.from_markup(f"[b]{escape(self._name)}[/b]\n").append(self._body)
+
+    def hide_sender(self) -> None:
+        self.update(self._content(with_name=False))
+
+
+class MentionLabel(SenderLabel):
     """A channel message label whose sender name is clickable.
 
     Clicking the name inserts ``@[Name]`` into the chat input. Only
@@ -32,10 +55,14 @@ class MentionLabel(Label):
     """
 
     def __init__(self, name: str, body: str = "", highlight: str = "", **kwargs) -> None:
-        super().__init__(**kwargs)
+        super().__init__(name, _highlight(Content(body), highlight), **kwargs)
         self.mention_name = name
-        header = Content.from_markup(f"[b][@click=mention]{escape(name)}[/][/b]\n")
-        self.update(header.append(_highlight(Content(body), highlight)))
+
+    def _content(self, with_name: bool) -> Content:
+        if not with_name:
+            return self._body
+        header = Content.from_markup(f"[b][@click=mention]{escape(self._name)}[/][/b]\n")
+        return header.append(self._body)
 
     def action_mention(self) -> None:
         node = self
@@ -61,15 +88,10 @@ def channel_message(text: str, highlight: str = "", **kwargs) -> Label:
     if match is None:
         return Label(_highlight(Content(text), highlight), markup=False, classes="chat_msg", **kwargs)
     name = match.group(1)[:-1]
-    label = MentionLabel(name, text[match.end() :], highlight=highlight, classes="chat_msg", **kwargs)
-    label.sender = name
-    return label
+    return MentionLabel(name, text[match.end() :], highlight=highlight, classes="chat_msg", **kwargs)
 
 
 def contact_message(name: str, text: str, highlight: str = "", **kwargs) -> Label:
     """Build a label for an incoming contact message (bold name + text)."""
-    header = Content.from_markup(f"[b]{escape(name)}[/b]\n")
     body = _highlight(Content(f" {text}"), highlight)
-    label = Label(header.append(body), classes="chat_msg", **kwargs)
-    label.sender = name
-    return label
+    return SenderLabel(name, body, classes="chat_msg", **kwargs)

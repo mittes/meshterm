@@ -36,7 +36,7 @@ class Store:
 
 
 class Client:
-    def __init__(self, history, buffered):
+    def __init__(self, history, chan_buffered, contact_buffered):
         self.node_info = {"name": NAME}
         self.store = Store(history)
         self.mc = None
@@ -44,7 +44,8 @@ class Client:
         self._echo_listeners = []
         self._channel_message_listeners = {}
         self._contact_message_listeners = {}
-        self._buffered = buffered
+        self._chan_buffered = chan_buffered
+        self._contact_buffered = contact_buffered
 
     def add_echo_listener(self, listener):
         pass
@@ -74,10 +75,10 @@ class Client:
         return None
 
     def pop_channel_messages(self, idx):
-        return self._buffered
+        return self._chan_buffered
 
     def pop_contact_messages(self, prefix):
-        return self._buffered
+        return self._contact_buffered
 
 
 class Host(App):
@@ -100,11 +101,17 @@ async def main():
         {"ts": 2, "dir": "in", "text": f"HAL: @[{NAME}] Modtaget"},
         {"ts": 3, "dir": "in", "text": "Ann: hello there"},
     ]
-    buffered = [
+    chan_buffered = [
         {"text": f"Bob: @{NAME.lower()} hi", "sender_timestamp": 4},
         {"text": "Bob: hej again", "sender_timestamp": 5},
     ]
-    client = Client(history, buffered)
+    # Contact messages carry no "Name:" prefix — the pane adds the bold
+    # contact-name header itself.
+    contact_buffered = [
+        {"text": "hej again", "sender_timestamp": 5},
+        {"text": "till", "sender_timestamp": 6},
+    ]
+    client = Client(history, chan_buffered, contact_buffered)
     CHAN = Channel_chat(client, 0)
     CONTACT = Contact_chat(client, KEY, "Bob")
 
@@ -154,8 +161,12 @@ async def main():
                 elif "chat_compact" in w.classes:
                     raise AssertionError((pane, w))
                 prev = w
-        # The two buffered Bob messages actually demonstrate the pairing.
-        assert any("chat_compact" in w.classes for w in chan_labels)
+        # The sender name is only shown above the first message of a group:
+        # in the channel pane the first buffered Bob keeps its header, the
+        # compacted follow-up has none.
+        assert "Bob" in content_text(chan_labels[-2]), content_text(chan_labels[-2])
+        assert "chat_compact" in chan_labels[-1].classes
+        assert "Bob" not in content_text(chan_labels[-1]), content_text(chan_labels[-1])
 
         # Inbound messages containing our display name (any case) highlight
         # exactly the name in the text; others have no highlight.
