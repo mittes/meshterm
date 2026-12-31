@@ -78,5 +78,25 @@
     text-align: center;
     color: $text-disabled;
     margin-top: 1;
-    margin-bottom: 0;
+    margin-bottom: 1;
+    background: $surface
+}
+
+.chatinput{
+    padding: 1;
+    height: 3;
+}
+
+/* Message input row at the bottom of the chat: [input][Send]. */
+#input_row {
+    height: auto;
+}
+
+#input_row #input {
+    width: 1fr;
+}
+
+#input_row Button {
+    min-width: 8;
+    margin-left: 1;
 }

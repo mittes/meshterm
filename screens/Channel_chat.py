@@ -5,7 +5,7 @@ from textual import events, on
 from textual.app import ComposeResult
 from textual.containers import Horizontal, HorizontalGroup, VerticalScroll
 from textual.css.query import NoMatches
-from textual.widgets import Input, Label, RichLog, Rule, TabbedContent
+from textual.widgets import Button, Input, Label, RichLog, Rule, TabbedContent
 
 from core.storage import KIND_CHANNEL, channel_fingerprint
 from interface.mention_label import channel_message
@@ -339,7 +339,16 @@ class Channel_chat(VerticalScroll):
 
     @on(Input.Submitted, "#input")
     async def send_message(self, event: Input.Submitted) -> None:
+        await self._send(event.value)
 
+    @on(Button.Pressed, "#sendButton")
+    async def send_button_pressed(self) -> None:
+        """Submit button next to the input: same as pressing Enter."""
+        input = self.query_one("#input", Input)
+        if input.value.strip():
+            await self._send(input.value)
+
+    async def _send(self, text: str) -> None:
         # Flood scope override from the header input (empty = device
         # default). Same length limit as the device-wide setting.
         scope = self.query_one("#regionScope", Input).value.strip()
@@ -348,19 +357,22 @@ class Channel_chat(VerticalScroll):
             return
 
         # Returns the msg_hash for echo tracking, or False on send error.
-        result = await self.client.send_message_channel(self.channel_idx, event.value, scope=scope or None)
+        result = await self.client.send_message_channel(self.channel_idx, text, scope=scope or None)
 
         input = self.query_one("#input", Input)
         input.value = ""
+        # Clicking the button moves focus to it; hand it back so the
+        # user can keep typing right after sending.
+        input.focus()
 
         if result is False:
             await self.mount_message(
-                Label(f"{event.value} ⊘", classes="chat_own"),
+                Label(f"{text} ⊘", classes="chat_own"),
                 ts=time.time(),  # own messages have no sender_timestamp
             )
             return
 
-        await self._mount_own_with_echo(event.value, result)
+        await self._mount_own_with_echo(text, result)
 
     def compose(self) -> ComposeResult:
 
@@ -388,7 +400,9 @@ class Channel_chat(VerticalScroll):
         yield Rule()
         with VerticalScroll(id="messages"):
             yield Label("Waiting for channel messages...", id="placeholder")
-        yield Input(placeholder="Message", id="input", classes="chatinput", compact=True)
+        with Horizontal(id="input_row"):
+            yield Input(placeholder="Message", id="input", classes="chatinput", compact=True)
+            yield Button("Send", id="sendButton")
 
     async def on_show(self):
         """Tab became visible: mount any messages that arrived while hidden."""

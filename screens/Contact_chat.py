@@ -405,25 +405,37 @@ class Contact_chat(VerticalScroll):
 
     @on(Input.Submitted, "#input")
     async def send_message(self, event: Input.Submitted) -> None:
+        await self._send(event.value)
 
-        ok, code, suggested_timeout = await self.client.send_message_contact(self.public_key, event.value)
+    @on(Button.Pressed, "#sendButton")
+    async def send_button_pressed(self) -> None:
+        """Submit button next to the input: same as pressing Enter."""
+        input = self.query_one("#input", Input)
+        if input.value.strip():
+            await self._send(input.value)
+
+    async def _send(self, text: str) -> None:
+        ok, code, suggested_timeout = await self.client.send_message_contact(self.public_key, text)
 
         input = self.query_one("#input", Input)
         input.value = ""
+        # Clicking the button moves focus to it; hand it back so the
+        # user can keep typing right after sending.
+        input.focus()
 
         if not ok:
             await self.mount_message(
-                Label(f"{event.value} ⊘", classes="chat_own"),
+                Label(f"{text} ⊘", classes="chat_own"),
                 ts=time.time(),  # own messages have no sender_timestamp
             )
         elif code is None:
             # Radio did not report an ACK code: nothing to track.
             await self.mount_message(
-                Label(event.value, classes="chat_own"),
+                Label(text, classes="chat_own"),
                 ts=time.time(),
             )
         else:
-            await self._mount_own_with_ack(event.value, code, suggested_timeout)
+            await self._mount_own_with_ack(text, code, suggested_timeout)
 
     @on(Button.Pressed, ".chat_resend")
     async def resend_message(self, event: Button.Pressed) -> None:
@@ -485,7 +497,9 @@ class Contact_chat(VerticalScroll):
         yield Rule()
         with VerticalScroll(id="messages"):
             yield Label("Waiting for contact messages...", id="placeholder")
-        yield Input(placeholder="Message", id="input", classes="chatinput", compact=True)
+        with Horizontal(id="input_row"):
+            yield Input(placeholder="Message", id="input", classes="chatinput", compact=True)
+            yield Button("Send", id="sendButton")
 
     async def on_show(self):
         """Tab became visible: mount any messages that arrived while hidden."""
