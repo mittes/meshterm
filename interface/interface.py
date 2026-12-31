@@ -11,9 +11,11 @@ from textual.widgets import (
     OptionList,
     RichLog,
     Static,
+    Tab,
     TabbedContent,
     TabPane,
 )
+from textual.widgets._tabbed_content import ContentTabs
 
 from interface.sidebar import MeshSidebar
 from meshcore_client import MeshCoreClient
@@ -47,6 +49,31 @@ matrix_theme = Theme(
         "input-selection-background": "#008F11 50%",
     },
 )
+
+
+_original_activate_tab = ContentTabs._activate_tab
+
+
+def _activate_tab_if_present(self: ContentTabs, tab: Tab) -> None:
+    """Ignore activations of tabs that have already been removed.
+
+    Clicking a tab's close glyph posts ``Tab.Clicked`` on the tab label and
+    runs the close action in the same dispatch. Because the click bubbles
+    from the tab's pump to the ``Tabs`` pump, the pane can be removed before
+    the bubbled click is handled; ``Tabs.validate_active`` then raises
+    ``ValueError: No Tab with id ...``. Skipping stale activations fixes the
+    race regardless of message ordering (including rapid double-clicks).
+
+    Args:
+        self: The ``ContentTabs`` instance.
+        tab: The tab that was clicked.
+    """
+    if tab.id and self.query(f"#tabs-list > #{tab.id}"):
+        _original_activate_tab(self, tab)
+
+
+# Textual 8.2.8 compatibility shim for the close-tab click race above.
+ContentTabs._activate_tab = _activate_tab_if_present
 
 
 class MeshHeader(Horizontal):
@@ -264,5 +291,8 @@ class MeshTerm(App):
     async def action_close_tab(self, pane_id: str) -> None:
         """Triggered when the user clicks the '×' in a tab label."""
         tabs = self.query_one(TabbedContent)
-        # Defer removal until the current click/message has been processed.
-        self.call_after_refresh(tabs.remove_pane, pane_id)
+        # Guard against stale or duplicate close requests (e.g. a fast
+        # double-click on the '×'): the pane may already be gone.
+        if not tabs.query(f"#{pane_id}"):
+            return
+        tabs.remove_pane(pane_id)
