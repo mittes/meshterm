@@ -48,7 +48,6 @@
 #messages .chat_own {
     width: 1fr;
     text-align: right;
-    margin-right:1;
     background: $boost;
     border-right: solid $accent;
     padding-right: 1;
