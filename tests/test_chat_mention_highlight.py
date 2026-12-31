@@ -102,8 +102,8 @@ async def main():
         {"ts": 3, "dir": "in", "text": "Ann: hello there"},
     ]
     chan_buffered = [
-        {"text": f"Bob: @{NAME.lower()} hi", "sender_timestamp": 4},
-        {"text": "Bob: hej again", "sender_timestamp": 5},
+        {"text": f"Bob: @{NAME.lower()} hi", "sender_timestamp": 4, "path_len": 3},
+        {"text": "Bob: hej again", "sender_timestamp": 5, "path_len": 2},
     ]
     # Contact messages carry no "Name:" prefix — the pane adds the bold
     # contact-name header itself.
@@ -162,9 +162,9 @@ async def main():
                     raise AssertionError((pane, w))
                 prev = w
         # The sender name is only shown above the first message of a group:
-        # in the channel pane the first buffered Bob keeps its header, the
-        # compacted follow-up has none.
-        assert "Bob" in content_text(chan_labels[-2]), content_text(chan_labels[-2])
+        # in the channel pane the first buffered Bob keeps its header (with
+        # the hop count in parentheses), the compacted follow-up has none.
+        assert "Bob (3)" in content_text(chan_labels[-2]), content_text(chan_labels[-2])
         assert "chat_compact" in chan_labels[-1].classes
         assert "Bob" not in content_text(chan_labels[-1]), content_text(chan_labels[-1])
 

@@ -45,6 +45,13 @@ def test_channel_message():
     m = channel_message("HAL: @[DK-2880-Holle] Modtaget")
     assert str(m.render()) == "HAL\n @[DK-2880-Holle] Modtaget"
 
+    # Hop count (path_len) shows after the name in parentheses, and is
+    # hidden together with the name header on grouped follow-ups.
+    m = channel_message("Bob: hey", hops=3)
+    assert str(m.render()) == "Bob (3)\n hey"
+    m.hide_sender()
+    assert str(m.render()) == " hey"
+
     print("OK  channel_message / MentionLabel rendering")
 
 

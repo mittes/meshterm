@@ -68,6 +68,7 @@ class MessageMixin:
                                 "ts": msg.get("sender_timestamp"),
                                 "dir": "in",
                                 "text": msg.get("text", ""),
+                                "path_len": msg.get("path_len"),
                             }
                         ],
                     ):

@@ -54,14 +54,16 @@ class MentionLabel(SenderLabel):
     channel chat uses this; contact chat renders plain labels.
     """
 
-    def __init__(self, name: str, body: str = "", highlight: str = "", **kwargs) -> None:
+    def __init__(self, name: str, body: str = "", highlight: str = "", hops: int | None = None, **kwargs) -> None:
+        self._hops = hops  # set before super(): SenderLabel renders the header immediately
         super().__init__(name, _highlight(Content(body), highlight), **kwargs)
         self.mention_name = name
 
     def _content(self, with_name: bool) -> Content:
         if not with_name:
             return self._body
-        header = Content.from_markup(f"[b][@click=mention]{escape(self._name)}[/][/b]\n")
+        hops = f" ({self._hops})" if self._hops is not None else ""
+        header = Content.from_markup(f"[b][@click=mention]{escape(self._name)}[/]{hops}[/b]\n")
         return header.append(self._body)
 
     def action_mention(self) -> None:
@@ -77,18 +79,19 @@ class MentionLabel(SenderLabel):
             return
 
 
-def channel_message(text: str, highlight: str = "", **kwargs) -> Label:
+def channel_message(text: str, highlight: str = "", hops: int | None = None, **kwargs) -> Label:
     """Build a label for a channel message ("Name: message").
 
     Makes the sender name clickable; messages without a ``Name:`` prefix
     fall back to a plain Label. ``highlight`` (our own display name) is
-    styled wherever it occurs in the message body.
+    styled wherever it occurs in the message body. ``hops`` (path length
+    the message traveled) is shown after the name in parentheses.
     """
     match = _NAME_RE.match(text)
     if match is None:
         return Label(_highlight(Content(text), highlight), markup=False, classes="chat_msg", **kwargs)
     name = match.group(1)[:-1]
-    return MentionLabel(name, text[match.end() :], highlight=highlight, classes="chat_msg", **kwargs)
+    return MentionLabel(name, text[match.end() :], highlight=highlight, hops=hops, classes="chat_msg", **kwargs)
 
 
 def contact_message(name: str, text: str, highlight: str = "", **kwargs) -> Label:
