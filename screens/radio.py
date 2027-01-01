@@ -7,6 +7,7 @@ clicking one renders its full metadata in the right column.
 
 from datetime import datetime
 
+from rich.markup import escape
 from textual import on
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
@@ -24,6 +25,7 @@ _DETAIL_FIELDS = (
     ("SNR", "snr", lambda v: f"{v:+.1f} dB"),
     ("RSSI", "rssi", lambda v: f"{v} dBm"),
     ("Path len", "path_len", None),
+    # Rendered as one row per repeater hop (see _path_rows).
     ("Path", "path", None),
     ("Pkt hash", "pkt_hash", lambda v: f"{v:08x}"),
     ("Message", "message", None),
@@ -132,19 +134,55 @@ class Radio(Vertical):
             value = payload.get(key)
             if value is None or value == "" or value == b"":
                 continue
+            if key == "path":
+                rows.extend(self._path_rows(payload))
+                continue
             try:
                 text = fmt(value) if fmt else str(value)
             except (TypeError, ValueError):
                 text = str(value)
-            rows.append(
-                Horizontal(
-                    Label(label, classes="detail_label"),
-                    Label(text, classes="detail_value"),
-                    classes="detail_row",
-                )
-            )
+            rows.append(self._detail_row(label, text))
         body.mount(*rows)
         body.scroll_end(animate=False)
+
+    @staticmethod
+    def _detail_row(label: str, text: str) -> Horizontal:
+        return Horizontal(
+            Label(label, classes="detail_label"),
+            Label(text, classes="detail_value"),
+            classes="detail_row",
+        )
+
+    def _path_rows(self, payload: dict) -> list[Horizontal]:
+        """One row per repeater hop: the raw path hex is a concatenation
+        of hop hashes with no separator, cut to the per-hop size the
+        packet reports as path_hash_size."""
+        path = payload.get("path")
+        if not isinstance(path, str) or not path:
+            return []
+        size = payload.get("path_hash_size")
+        if not isinstance(size, int) or size <= 0:
+            return [self._detail_row("Path", path)]
+        chars = 2 * size  # hex chars per hop
+        hops = payload.get("path_len")
+        count = hops if isinstance(hops, int) and hops > 0 else len(path) // chars
+        chunks = [path[i : i + chars] for i in range(0, min(len(path), count * chars), chars)]
+        return [self._detail_row(f"Path {i}", self._hop_label(chunk)) for i, chunk in enumerate(chunks, start=1)]
+
+    def _hop_label(self, hop: str) -> str:
+        """Contact name for a hop hash, with the hash kept in parentheses.
+
+        Several contacts can share a short hash prefix; when more than
+        one matches the name is ambiguous and marked as such in red.
+        """
+        contacts = getattr(self.client, "contacts", None) or {}
+        matches = [pk for pk in contacts if pk.lower().startswith(hop.lower())]
+        if len(matches) > 1:
+            return f"[red]ambiguous[/red] ({hop})"
+        if matches:
+            name = (contacts[matches[0]] or {}).get("adv_name") or matches[0][:12]
+            return f"{escape(name)} ({hop})"
+        return f"?({hop})"
 
     @on(PacketSelected)
     def _on_packet_selected(self, event: "Radio.PacketSelected") -> None:

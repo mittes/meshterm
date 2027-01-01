@@ -87,6 +87,7 @@ print("PART_A_" + ("OK" if ok else "FAILED"))
 class FakeRadioClient:
     def __init__(self):
         self.listeners = []
+        self.contacts = {}
 
     def add_packet_listener(self, listener):
         if listener not in self.listeners:
@@ -134,9 +135,17 @@ async def test_ui():
         check("ui: waiting hint shown", len(radio.query("#radio_hint")) == 1)
 
         # 2. Paket renderas som bubble, hint försvinner
-        client.deliver({"recv_time": 1700000000, "snr": 5.5, "rssi": -80,
-                        "payload_typename": "GROUP", "route_typename": "FLOAT",
-                        "chan_name": "test", "message": "hello"})
+        client.deliver(
+            {
+                "recv_time": 1700000000,
+                "snr": 5.5,
+                "rssi": -80,
+                "payload_typename": "GROUP",
+                "route_typename": "FLOAT",
+                "chan_name": "test",
+                "message": "hello",
+            }
+        )
         await settle(pilot)
         found = radio.query(rd.RadioBubble)
         check("ui: one bubble after packet", len(found) == 1)
@@ -155,8 +164,14 @@ async def test_ui():
         check("ui: detail title", radio.query_one("#radio_detail_title", Label).content.startswith("Packet 1"))
 
         # 4. Andra paketet -> ny bubble, detalj uppdateras
-        client.deliver({"recv_time": 1000, "payload_typename": "UNK",
-                        "route_typename": "FLOOD", "pkt_payload": bytes.fromhex("aabb")})
+        client.deliver(
+            {
+                "recv_time": 1000,
+                "payload_typename": "UNK",
+                "route_typename": "FLOOD",
+                "pkt_payload": bytes.fromhex("aabb"),
+            }
+        )
         await settle(pilot)
         found = radio.query(rd.RadioBubble)
         check("ui: two bubbles", len(found) == 2)
@@ -170,7 +185,44 @@ async def test_ui():
         title = radio.query_one("#radio_detail_title", Label).content
         check("ui: click shows old packet", title.startswith("Packet 1"))
 
-        # 6. Clear-knapp tömmer listan och detaljpanelen
+        # 6. Paket med path delas upp i en rad per repeater; varje hash
+        #    mäpps mot kontakter: namn + hash i parantes, ambiguous i rött
+        #    om flera kontakter matchar, frågetecken om ingen gör.
+        client.contacts = {
+            "deadbeef01": {"adv_name": "RelayA"},
+            "deadbeef02": {"adv_name": "RelayB"},
+            "cafe123456": {"adv_name": "So[lo]"},
+        }
+        client.deliver(
+            {
+                "recv_time": 2000,
+                "payload_typename": "GROUP",
+                "path": "deadbeefcafe123499887766",
+                "path_len": 3,
+                "path_hash_size": 4,
+            }
+        )
+        await settle(pilot)
+        rows = {
+            r.query_one(".detail_label", Label).content: r.query_one(".detail_value", Label).content
+            for r in body.query("Horizontal")
+        }
+        check("ui: path hop 1 ambiguous", rows.get("Path 1") == "[red]ambiguous[/red] (deadbeef)")
+        check("ui: path hop 2 escaped name", rows.get("Path 2") == "So\\[lo] (cafe1234)")
+        check("ui: path hop 3 unknown", rows.get("Path 3") == "?(99887766)")
+        check("ui: path len row kept", rows.get("Path len") == "3")
+
+        # 6b. Utan path_hash_size fallen tillbaka till en rå path-rad
+        client.deliver({"recv_time": 3000, "payload_typename": "GROUP", "path": "aabb"})
+        await settle(pilot)
+        rows = {
+            r.query_one(".detail_label", Label).content: r.query_one(".detail_value", Label).content
+            for r in body.query("Horizontal")
+        }
+        check("ui: raw path without hash size", rows.get("Path") == "aabb")
+        check("ui: no hop rows without hash size", "Path 1" not in rows)
+
+        # 7. Clear-knapp tömmer listan och detaljpanelen
         radio.query_one("#radio_clear").press()
         await settle(pilot)
         check("ui: clear empties bubbles", len(radio.query(rd.RadioBubble)) == 0)
@@ -179,7 +231,7 @@ async def test_ui():
         body = radio.query_one("#radio_detail_body", VerticalScroll)
         check("ui: clear empties detail body", len(body.query("Horizontal")) == 0)
 
-        # 7. Unmount -> lyssnare borttagen
+        # 8. Unmount -> lyssnare borttagen
         await radio.on_unmount()
         check("ui: listener removed on unmount", client.listeners == [])
 
