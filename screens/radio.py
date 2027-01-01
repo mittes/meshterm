@@ -1,67 +1,185 @@
+"""Radio screen: stream of all incoming radio packets (RX_LOG_DATA).
+
+Diagnostics view replacing the old debug tab. Every packet the radio
+module logs is shown as a chat-style bubble in the left column;
+clicking one renders its full metadata in the right column.
+"""
+
 from datetime import datetime
 
-from rich.markup import escape
 from textual import on
 from textual.app import ComposeResult
-from textual.containers import Horizontal, Vertical
-from textual.widgets import Button, RichLog
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.css.query import NoMatches
+from textual.message import Message
+from textual.widgets import Button, Label
 
-from meshcore_client import MeshCoreClient
+_MAX_BUBBLES = 500
+
+# (label, payload key, formatter) for the detail pane; skipped when empty.
+_DETAIL_FIELDS = (
+    ("Type", "payload_typename", None),
+    ("Route", "route_typename", None),
+    ("Channel", "chan_name", None),
+    ("SNR", "snr", lambda v: f"{v:+.1f} dB"),
+    ("RSSI", "rssi", lambda v: f"{v} dBm"),
+    ("Path len", "path_len", None),
+    ("Path", "path", None),
+    ("Pkt hash", "pkt_hash", lambda v: f"{v:08x}"),
+    ("Message", "message", None),
+    ("Sender time", "sender_timestamp", lambda v: datetime.fromtimestamp(v).strftime("%Y-%m-%d %H:%M:%S")),
+    ("Adv name", "adv_name", None),
+    ("Raw payload", "pkt_payload", lambda v: v.hex() if isinstance(v, (bytes, bytearray)) else str(v)),
+)
+
+
+def _fmt_time(ts) -> str:
+    """Format a recv/send timestamp: time only for today, date+time otherwise."""
+    dt = datetime.fromtimestamp(ts)
+    if dt.date() == datetime.now().date():
+        return dt.strftime("%H:%M:%S")
+    return dt.strftime("%Y-%m-%d %H:%M:%S")
 
 
 class Radio(Vertical):
-    """Radio page: streams every incoming radio packet (RX_LOG_DATA).
+    """Two-column packet view: bubble list left, packet details right."""
 
-    One line per overheard packet: time, packet type, route, channel
-    (when known), SNR/RSSI and the message text — or the raw payload
-    hex when the packet is not decryptable by us.
-    """
+    CSS_PATH = None  # styled by interface css (radio.tcss)
 
-    def __init__(self, client: MeshCoreClient):
+    class PacketSelected(Message):
+        """A bubble was clicked; the detail pane should show this packet."""
+
+        def __init__(self, bubble: "RadioBubble") -> None:
+            super().__init__()
+            self.bubble = bubble
+
+    def __init__(self, client) -> None:
         super().__init__()
         self.client = client
+        self._packets: list[dict] = []
+        self._selected: RadioBubble | None = None
 
     def compose(self) -> ComposeResult:
-        with Vertical(id="radio_row"):
-            yield RichLog(id="radio_log", markup=True)
+        with Horizontal(id="radio_row"):
+            with Vertical(id="radio_list"):
+                yield VerticalScroll(id="radio_bubbles")
+            with Vertical(id="radio_detail"):
+                yield Label("Select a packet", id="radio_detail_title")
+                yield VerticalScroll(id="radio_detail_body")
         with Horizontal(id="radio_actions"):
             yield Button("Clear", id="radio_clear", compact=True)
 
     async def on_mount(self) -> None:
         self.client.add_packet_listener(self._on_packet)
-        self.query_one("#radio_log", RichLog).write("[dim]Waiting for radio packets...[/dim]")
+        self.query_one("#radio_bubbles", VerticalScroll).mount(
+            Label("Waiting for radio packets…", id="radio_hint", classes="radio_hint")
+        )
 
     async def on_unmount(self) -> None:
         self.client.remove_packet_listener(self._on_packet)
 
     @on(Button.Pressed, "#radio_clear")
-    def clear_log(self, event: Button.Pressed) -> None:
-        self.query_one("#radio_log", RichLog).clear()
+    async def clear_log(self, event: Button.Pressed) -> None:
+        self._packets.clear()
+        self._selected = None
+        bubbles = self.query_one("#radio_bubbles", VerticalScroll)
+        await bubbles.remove_children()
+        bubbles.mount(Label("Waiting for radio packets…", id="radio_hint", classes="radio_hint"))
+        self.query_one("#radio_detail_title", Label).update("Select a packet")
+        await self.query_one("#radio_detail_body", VerticalScroll).remove_children()
 
     def _on_packet(self, payload) -> None:
         """Listener callback; runs in the same asyncio loop as the UI."""
-        ts = payload.get("recv_time")
-        when = datetime.fromtimestamp(ts).strftime("%H:%M:%S") if ts else "??:??:??"
-        ptype = payload.get("payload_typename") or "UNK"
-        route = payload.get("route_typename") or "?"
-        snr = payload.get("snr")
-        rssi = payload.get("rssi")
+        if not isinstance(payload, dict):
+            return
+        self._packets.append(payload)
+        if len(self._packets) > _MAX_BUBBLES:
+            self._packets.pop(0)
+        self._add_bubble(payload)
+        self._refresh_detail()
 
+    def _add_bubble(self, payload: dict) -> None:
+        bubbles = self.query_one("#radio_bubbles", VerticalScroll)
+        try:
+            self.query_one("#radio_hint", Label).remove()
+        except NoMatches:
+            pass
+        bubble = RadioBubble(payload)
+        bubbles.mount(bubble)
+        self.call_after_refresh(bubbles.scroll_end, animate=False)
+        self._select(bubble)
+
+    def _select(self, bubble: "RadioBubble") -> None:
+        if self._selected is not None:
+            self._selected.remove_class("radio_selected")
+        self._selected = bubble
+        bubble.add_class("radio_selected")
+
+    def _refresh_detail(self) -> None:
+        """Show the newest (selected) packet in the detail pane."""
+        if not self._packets:
+            return
+        self._show_detail(self._packets[-1], len(self._packets) - 1)
+
+    def _show_detail(self, payload: dict, index: int) -> None:
+        self.query_one("#radio_detail_title", Label).update(
+            f"Packet {index + 1} · {_fmt_time(payload.get('recv_time', 0))}"
+        )
+        body = self.query_one("#radio_detail_body", VerticalScroll)
+        body.remove_children()
+        rows = []
+        for label, key, fmt in _DETAIL_FIELDS:
+            value = payload.get(key)
+            if value is None or value == "" or value == b"":
+                continue
+            try:
+                text = fmt(value) if fmt else str(value)
+            except (TypeError, ValueError):
+                text = str(value)
+            rows.append(
+                Horizontal(
+                    Label(label, classes="detail_label"),
+                    Label(text, classes="detail_value"),
+                    classes="detail_row",
+                )
+            )
+        body.mount(*rows)
+        body.scroll_end(animate=False)
+
+    @on(PacketSelected)
+    def _on_packet_selected(self, event: "Radio.PacketSelected") -> None:
+        self._select(event.bubble)
+        try:
+            index = self._packets.index(event.bubble.payload)
+        except ValueError:
+            index = len(self._packets) - 1
+        self._show_detail(event.bubble.payload, index)
+
+
+class RadioBubble(Label):
+    """One inbound packet rendered as a chat-style bubble.
+
+    Mirrors the inbound chat bubbles: accent bar on the left, dimmed
+    header line (type · channel · time), body below. Selected bubbles
+    get a highlight border.
+    """
+
+    def __init__(self, payload: dict) -> None:
+        super().__init__(classes="radio_bubble chat_msg")
+        self.payload = payload
+        ts = payload.get("recv_time")
+        when = _fmt_time(ts) if isinstance(ts, (int, float)) else "--:--:--"
+        ptype = str(payload.get("payload_typename") or payload.get("payload_type") or "?")
+        chan = payload.get("chan_name")
+        head = f"{ptype} · {chan} · {when}" if chan else f"{ptype} · {when}"
         body = payload.get("message")
         if body is None:
             raw = payload.get("pkt_payload")
             if isinstance(raw, (bytes, bytearray)):
                 body = raw.hex()
             else:
-                body = str(raw or "")
+                body = str(raw) if raw else "(no payload)"
+        self.update(f"{head}\n{body}")
 
-        parts = [f"[dim]{when}[/dim]", ptype, f"route {route}"]
-        chan = payload.get("chan_name")
-        if chan:
-            parts.append(f"chan {escape(chan)}")
-        if isinstance(snr, (int, float)):
-            parts.append(f"snr {snr:+.1f}")
-        if isinstance(rssi, (int, float)):
-            parts.append(f"rssi {rssi}")
-        parts.append(escape(body))
-        self.query_one("#radio_log", RichLog).write("  ".join(parts))
+    def on_click(self, event) -> None:  # noqa: ARG002
+        self.post_message(Radio.PacketSelected(self))

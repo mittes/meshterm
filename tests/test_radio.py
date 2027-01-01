@@ -7,8 +7,10 @@ import sys
 PROJECT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, PROJECT)
 
+from textual import events
 from textual.app import App, ComposeResult
-from textual.widgets import RichLog, TabbedContent, TabPane
+from textual.containers import VerticalScroll
+from textual.widgets import Label, TabbedContent, TabPane
 
 import screens.radio as rd
 from meshcore_client import MeshCoreClient
@@ -123,54 +125,63 @@ async def test_ui():
     radio = RADIO
     app = Host()
 
-    # Snappa RichLog.write på klassnivån — hinten write:as redan vid mount.
-    captured = []
-    real_write = RichLog.write
+    async with app.run_test(size=(120, 40)) as pilot:
+        await settle(pilot)
+        await settle(pilot)
 
-    def spy(self, *a, **k):
-        captured.append(a[0] if a else "")
-        return real_write(self, *a, **k)
+        # 1. Lyssnare registrerad vid mount + väntande hint
+        check("ui: listener registered on mount", len(client.listeners) == 1)
+        check("ui: waiting hint shown", len(radio.query("#radio_hint")) == 1)
 
-    RichLog.write = spy
-    try:
-        async with app.run_test(size=(120, 40)) as pilot:
-            await settle(pilot)
-            await settle(pilot)
+        # 2. Paket renderas som bubble, hint försvinner
+        client.deliver({"recv_time": 1700000000, "snr": 5.5, "rssi": -80,
+                        "payload_typename": "GROUP", "route_typename": "FLOAT",
+                        "chan_name": "test", "message": "hello"})
+        await settle(pilot)
+        found = radio.query(rd.RadioBubble)
+        check("ui: one bubble after packet", len(found) == 1)
+        check("ui: bubble has type+chan", "GROUP" in found[0].content and "test" in found[0].content)
+        check("ui: bubble has message", "hello" in found[0].content)
+        check("ui: hint removed", len(radio.query("#radio_hint")) == 0)
 
-            rl = radio.query_one("#radio_log", RichLog)
+        # 3. Detaljpanelen visar fält för det valda paketet
+        body = radio.query_one("#radio_detail_body", VerticalScroll)
+        texts = [
+            (r.query_one(".detail_label", Label).content, r.query_one(".detail_value", Label).content)
+            for r in body.query("Horizontal")
+        ]
+        check("ui: detail Type row", ("Type", "GROUP") in texts)
+        check("ui: detail SNR row", ("SNR", "+5.5 dB") in texts)
+        check("ui: detail title", radio.query_one("#radio_detail_title", Label).content.startswith("Packet 1"))
 
-            # 1. Lyssnare registrerad vid mount
-            check("ui: listener registered on mount", len(client.listeners) == 1)
-            check("ui: waiting hint shown", any("Waiting for radio packets" in str(w) for w in captured))
+        # 4. Andra paketet -> ny bubble, detalj uppdateras
+        client.deliver({"recv_time": 1000, "payload_typename": "UNK",
+                        "route_typename": "FLOOD", "pkt_payload": bytes.fromhex("aabb")})
+        await settle(pilot)
+        found = radio.query(rd.RadioBubble)
+        check("ui: two bubbles", len(found) == 2)
+        check("ui: raw hex fallback", "aabb" in found[1].content)
+        check("ui: detail updated", radio.query_one("#radio_detail_title", Label).content.startswith("Packet 2"))
 
-            # 2. Paket renderas som en rad
-            client.deliver({"recv_time": 1700000000, "snr": 5.5, "rssi": -80,
-                            "payload_typename": "GROUP", "route_typename": "FLOAT",
-                            "chan_name": "test", "message": "hello"})
-            await settle(pilot)
-            text = "\n".join(str(w) for w in captured)
-            check("ui: type shown", "GROUP" in text)
-            check("ui: route shown", "route FLOAT" in text)
-            check("ui: chan shown", "chan test" in text)
-            check("ui: snr shown", "snr +5.5" in text)
-            check("ui: message shown", "hello" in text)
+        # 5. Klick på äldre bubble -> detaljen växlar till det paketet
+        first = found[0]
+        first.post_message(events.Click(first, 0, 0, 0, 0, 1, False, False, False))
+        await settle(pilot)
+        title = radio.query_one("#radio_detail_title", Label).content
+        check("ui: click shows old packet", title.startswith("Packet 1"))
 
-            # 3. Okrypterbart paket -> hex payload
-            client.deliver({"recv_time": 1000, "payload_typename": "UNK",
-                            "route_typename": "FLOOD", "pkt_payload": bytes.fromhex("aabb")})
-            await settle(pilot)
-            check("ui: raw hex fallback", "aabb" in "\n".join(str(w) for w in captured))
+        # 6. Clear-knapp tömmer listan och detaljpanelen
+        radio.query_one("#radio_clear").press()
+        await settle(pilot)
+        check("ui: clear empties bubbles", len(radio.query(rd.RadioBubble)) == 0)
+        check("ui: clear restores hint", len(radio.query("#radio_hint")) == 1)
+        check("ui: clear resets detail", radio.query_one("#radio_detail_title", Label).content == "Select a packet")
+        body = radio.query_one("#radio_detail_body", VerticalScroll)
+        check("ui: clear empties detail body", len(body.query("Horizontal")) == 0)
 
-            # 4. Clear-knapp tömmer loggen
-            radio.query_one("#radio_clear").press()
-            await settle(pilot)
-            check("ui: clear empties log", rl.lines == [])
-
-            # 5. Unmount -> lyssnare borttagen
-            await radio.on_unmount()
-            check("ui: listener removed on unmount", client.listeners == [])
-    finally:
-        RichLog.write = real_write
+        # 7. Unmount -> lyssnare borttagen
+        await radio.on_unmount()
+        check("ui: listener removed on unmount", client.listeners == [])
 
 
 asyncio.run(test_ui())

@@ -106,7 +106,7 @@
     color: $text-disabled;
     margin-top: 1;
     margin-bottom: 1;
-    background: $surface
+    background: $surface;
 }
 
 .chatinput{

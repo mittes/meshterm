@@ -1,14 +1,79 @@
-/* Radio page: full-height packet log with an action bar below. */
+/* Radio page: packet bubble list (left) + detail pane (right). */
 
 #radio_row {
     height: 1fr;
+    width: 100%;
     padding: 0 1;
 }
 
-#radio_log {
+/* Left column: scrolling list of packet bubbles. */
+#radio_list {
+    width: 1fr;
+    height: 100%;
+    border-right: solid $accent;
+}
+
+#radio_bubbles {
     height: 1fr;
-    border: solid $panel;
+    width: 1fr;
     padding: 0 1;
+    border: none;
+}
+
+/* A single inbound packet bubble — mirrors the chat bubble look. */
+#radio_bubbles .radio_bubble {
+    width: 100%;
+    background: $boost;
+    border-left: solid $accent;
+    padding: 0 0 0 1;
+    margin-top: 1;
+}
+
+/* Selected bubble gets a highlight border on all sides. */
+#radio_bubbles .radio_bubble.radio_selected {
+    border: solid $secondary;
+    border-left: solid $secondary;
+}
+
+#radio_hint {
+    color: $text-disabled;
+    margin-top: 1;
+    margin-left: 1;
+}
+
+/* Right column: metadata for the selected packet. */
+#radio_detail {
+    width: 1fr;
+    height: 100%;
+    padding: 0 1;
+}
+
+#radio_detail_title {
+    width: 100%;
+    color: $text-disabled;
+    margin-bottom: 1;
+}
+
+#radio_detail_body {
+    height: 1fr;
+    width: 1fr;
+    border: none;
+    padding: 0;
+}
+
+#radio_detail_body .detail_row {
+    width: 100%;
+    height: auto;
+    margin-top: 1;
+}
+
+#radio_detail_body .detail_label {
+    width: 12;
+    color: $text-disabled;
+}
+
+#radio_detail_body .detail_value {
+    width: 1fr;
 }
 
 #radio_actions {
