@@ -31,7 +31,7 @@
 
 /* Selected bubble gets a highlight border on all sides. */
 #radio_bubbles .radio_bubble.radio_selected {
-    border: solid $secondary;
+    border: none;
     border-left: solid $secondary;
 }
 
