@@ -222,6 +222,37 @@ async def test_ui():
         check("ui: raw path without hash size", rows.get("Path") == "aabb")
         check("ui: no hop rows without hash size", "Path 1" not in rows)
 
+        # 6c. Samma pkt_hash -> ekot grupperas under första hörda, indenterat
+        client.deliver(
+            {
+                "recv_time": 4000,
+                "payload_typename": "GROUP",
+                "pkt_hash": 0x11223344,
+                "message": "first",
+            }
+        )
+        await settle(pilot)
+        client.deliver(
+            {
+                "recv_time": 4001,
+                "payload_typename": "GROUP",
+                "pkt_hash": 0x11223344,
+                "message": "echo",
+            }
+        )
+        await settle(pilot)
+        groups = radio.query(".radio_group")
+        check("ui: one group per pkt_hash", len(groups) == 5)
+        kids = list(groups[-1].children)
+        check("ui: echo grouped under first hearing", len(kids) == 2)
+        check("ui: first in group is not echo", "radio_echo" not in kids[0].classes)
+        check("ui: echo is indented", "radio_echo" in kids[1].classes)
+        check("ui: echo shows its payload", "echo" in kids[1].content)
+        check(
+            "ui: echo does not hijack detail",
+            radio.query_one("#radio_detail_title", Label).content.startswith("Packet 5"),
+        )
+
         # 7. Clear-knapp tömmer listan och detaljpanelen
         radio.query_one("#radio_clear").press()
         await settle(pilot)

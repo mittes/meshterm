@@ -35,6 +35,17 @@
     border-left: solid $secondary;
 }
 
+/* One group per packet: the first hearing on top, repeats of the
+   same packet (same pkt_hash) stacked below it as indented echoes. */
+#radio_bubbles .radio_group {
+    width: 100%;
+    height: auto;
+}
+
+#radio_bubbles .radio_echo {
+    margin-left: 3;
+}
+
 #radio_hint {
     color: $text-disabled;
     margin-top: 1;

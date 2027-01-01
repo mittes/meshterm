@@ -60,6 +60,9 @@ class Radio(Vertical):
         self.client = client
         self._packets: list[dict] = []
         self._selected: RadioBubble | None = None
+        # pkt_hash -> group container. Repeated packets (repeater
+        # echoes) stack as indented bubbles under the first hearing.
+        self._groups: dict = {}
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="radio_row"):
@@ -83,6 +86,7 @@ class Radio(Vertical):
     @on(Button.Pressed, "#radio_clear")
     async def clear_log(self, event: Button.Pressed) -> None:
         self._packets.clear()
+        self._groups.clear()
         self._selected = None
         bubbles = self.query_one("#radio_bubbles", VerticalScroll)
         await bubbles.remove_children()
@@ -97,19 +101,37 @@ class Radio(Vertical):
         self._packets.append(payload)
         if len(self._packets) > _MAX_BUBBLES:
             self._packets.pop(0)
-        self._add_bubble(payload)
-        self._refresh_detail()
+        if self._add_bubble(payload):
+            self._refresh_detail()
 
-    def _add_bubble(self, payload: dict) -> None:
+    def _add_bubble(self, payload: dict) -> bool:
+        """Mount a packet bubble; True if it is a new packet, not an echo."""
         bubbles = self.query_one("#radio_bubbles", VerticalScroll)
         try:
             self.query_one("#radio_hint", Label).remove()
         except NoMatches:
             pass
-        bubble = RadioBubble(payload)
-        bubbles.mount(bubble)
+        # Repeats of an already-seen packet (same pkt_hash) stack as
+        # indented echoes under the first hearing instead of starting
+        # a new top-level bubble.
+        key = payload.get("pkt_hash")
+        group = self._groups.get(key) if key else None
+        if group is None:
+            group = Vertical(classes="radio_group")
+            bubbles.mount(group)
+            if key:
+                self._groups[key] = group
+        echo = bool(group.children)
+        bubble = RadioBubble(payload, echo=echo)
+        group.mount(bubble)
+        if echo:
+            # Keep the repeat in view, but leave the selection and the
+            # detail pane on the packet already being shown.
+            self.call_after_refresh(bubble.scroll_visible, animate=False)
+            return False
         self.call_after_refresh(bubbles.scroll_end, animate=False)
         self._select(bubble)
+        return True
 
     def _select(self, bubble: "RadioBubble") -> None:
         if self._selected is not None:
@@ -199,11 +221,15 @@ class RadioBubble(Label):
 
     Mirrors the inbound chat bubbles: accent bar on the left, dimmed
     header line (type · channel · time), body below. Selected bubbles
-    get a highlight border.
+    get a highlight border. Echoes of an already-seen packet carry the
+    ``radio_echo`` class and are indented under the first hearing.
     """
 
-    def __init__(self, payload: dict) -> None:
-        super().__init__(classes="radio_bubble chat_msg")
+    def __init__(self, payload: dict, echo: bool = False) -> None:
+        classes = "radio_bubble chat_msg"
+        if echo:
+            classes += " radio_echo"
+        super().__init__(classes=classes)
         self.payload = payload
         ts = payload.get("recv_time")
         when = _fmt_time(ts) if isinstance(ts, (int, float)) else "--:--:--"
