@@ -63,6 +63,9 @@ class Radio(Vertical):
         # pkt_hash -> group container. Repeated packets (repeater
         # echoes) stack as indented bubbles under the first hearing.
         self._groups: dict = {}
+        # Once the user opens a packet, new packets must not steal
+        # focus from it until the log is cleared.
+        self._pinned = False
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="radio_row"):
@@ -88,6 +91,7 @@ class Radio(Vertical):
         self._packets.clear()
         self._groups.clear()
         self._selected = None
+        self._pinned = False
         bubbles = self.query_one("#radio_bubbles", VerticalScroll)
         await bubbles.remove_children()
         bubbles.mount(Label("Waiting for radio packets…", id="radio_hint", classes="radio_hint"))
@@ -101,7 +105,8 @@ class Radio(Vertical):
         self._packets.append(payload)
         if len(self._packets) > _MAX_BUBBLES:
             self._packets.pop(0)
-        if self._add_bubble(payload):
+        is_new = self._add_bubble(payload)
+        if is_new and not self._pinned:
             self._refresh_detail()
 
     def _add_bubble(self, payload: dict) -> bool:
@@ -124,6 +129,10 @@ class Radio(Vertical):
         echo = bool(group.children)
         bubble = RadioBubble(payload, echo=echo)
         group.mount(bubble)
+        if self._pinned:
+            # A packet is open: append new packets without moving the
+            # viewport or stealing the selection/detail pane from it.
+            return not echo
         if echo:
             # Keep the repeat in view, but leave the selection and the
             # detail pane on the packet already being shown.
@@ -208,6 +217,9 @@ class Radio(Vertical):
 
     @on(PacketSelected)
     def _on_packet_selected(self, event: "Radio.PacketSelected") -> None:
+        # The user opened a packet: pin it so new arrivals do not
+        # steal the selection/detail pane (until the log is cleared).
+        self._pinned = True
         self._select(event.bubble)
         try:
             index = self._packets.index(event.bubble.payload)

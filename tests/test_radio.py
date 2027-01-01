@@ -185,9 +185,28 @@ async def test_ui():
         title = radio.query_one("#radio_detail_title", Label).content
         check("ui: click shows old packet", title.startswith("Packet 1"))
 
+        # 5b. Öppet paket är låst: nya paket läggs till men tar inte
+        #     bort markeringen eller uppdaterar detaljpanelen
+        client.deliver(
+            {
+                "recv_time": 1500,
+                "payload_typename": "GROUP",
+                "message": "late",
+            }
+        )
+        await settle(pilot)
+        found = radio.query(rd.RadioBubble)
+        check("ui: new bubble appended while pinned", len(found) == 3)
+        check(
+            "ui: pinned detail not refreshed",
+            radio.query_one("#radio_detail_title", Label).content.startswith("Packet 1"),
+        )
+
         # 6. Paket med path delas upp i en rad per repeater; varje hash
         #    mäpps mot kontakter: namn + hash i parantes, ambiguous i rött
         #    om flera kontakter matchar, frågetecken om ingen gör.
+        #    Detaljpanelen följer inte med automatiskt (paketet är låst);
+        #    klicka på den nya bubblan för att visa dess detaljer.
         client.contacts = {
             "deadbeef01": {"adv_name": "RelayA"},
             "deadbeef02": {"adv_name": "RelayB"},
@@ -203,6 +222,13 @@ async def test_ui():
             }
         )
         await settle(pilot)
+        check(
+            "ui: pinned detail not hijacked by new packet",
+            radio.query_one("#radio_detail_title", Label).content.startswith("Packet 1"),
+        )
+        path_bubble = radio.query(rd.RadioBubble)[-1]
+        path_bubble.post_message(events.Click(path_bubble, 0, 0, 0, 0, 1, False, False, False))
+        await settle(pilot)
         rows = {
             r.query_one(".detail_label", Label).content: r.query_one(".detail_value", Label).content
             for r in body.query("Horizontal")
@@ -214,6 +240,9 @@ async def test_ui():
 
         # 6b. Utan path_hash_size fallen tillbaka till en rå path-rad
         client.deliver({"recv_time": 3000, "payload_typename": "GROUP", "path": "aabb"})
+        await settle(pilot)
+        raw_bubble = radio.query(rd.RadioBubble)[-1]
+        raw_bubble.post_message(events.Click(raw_bubble, 0, 0, 0, 0, 1, False, False, False))
         await settle(pilot)
         rows = {
             r.query_one(".detail_label", Label).content: r.query_one(".detail_value", Label).content
@@ -242,7 +271,7 @@ async def test_ui():
         )
         await settle(pilot)
         groups = radio.query(".radio_group")
-        check("ui: one group per pkt_hash", len(groups) == 5)
+        check("ui: one group per pkt_hash", len(groups) == 6)
         kids = list(groups[-1].children)
         check("ui: echo grouped under first hearing", len(kids) == 2)
         check("ui: first in group is not echo", "radio_echo" not in kids[0].classes)
